@@ -182,6 +182,8 @@ header.top h1{color:color-mix(in srgb,var(--tint) 70%,var(--ink))}
 .btn.fotos{background:color-mix(in srgb,var(--coral) 14%,var(--surface));border-color:color-mix(in srgb,var(--coral) 40%,var(--line));color:color-mix(in srgb,var(--coral) 75%,var(--ink))}
 .relBtn{background:color-mix(in srgb,var(--sun) 18%,var(--surface));border-color:color-mix(in srgb,var(--sun) 50%,var(--line))}
 dialog.rel{max-width:720px;width:100%;height:100%;max-height:100%;margin:0 auto;border-radius:0;background:var(--bg)}
+.relTopo .row{flex-wrap:nowrap;gap:6px}
+.relTopo .btn{white-space:nowrap}
 .relTopo{position:sticky;top:0;z-index:2;display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 16px;padding-top:calc(10px + env(safe-area-inset-top,0px));background:var(--surface);border-bottom:1px solid var(--line)}
 #relConteudo{padding:16px;display:flex;flex-direction:column;gap:14px}
 .relCab{background:linear-gradient(135deg,var(--sea),color-mix(in srgb,var(--sea) 60%,var(--leaf)));color:#fff;border-radius:var(--r);padding:18px}
@@ -372,7 +374,7 @@ dialog.rel{max-width:720px;width:100%;height:100%;max-height:100%;margin:0 auto;
     <div class="card relCard">
       <h2>Terminou a viagem?</h2>
       <p class="note" style="margin-top:0">Veja o relatório completo: combustível, hospedagem, outros gastos, quilômetros e gastos por dia e por cidade. Dá para salvar em PDF ou mandar no WhatsApp.</p>
-      <div class="btns"><button class="btn primary" type="button" data-relatorio>📋 Ver relatório</button><button class="btn" type="button" data-nova-viagem>🚗 Nova viagem</button></div>
+      <div class="btns"><button class="btn primary" type="button" data-relatorio>📋 Ver relatório</button><button class="btn" type="button" data-nova-viagem>✅ Terminei</button></div>
     </div>
     <div class="card">
       <div class="spread" style="margin-bottom:10px;flex-wrap:wrap"><h2 style="margin:0">Mapa da viagem</h2><div class="row"><button class="btn sm primary" type="button" id="btnGoogleViagem2">Abrir no Google Maps</button><button class="btn sm" type="button" id="btnCopiar">Copiar resumo</button></div></div>
@@ -399,11 +401,11 @@ dialog.rel{max-width:720px;width:100%;height:100%;max-height:100%;margin:0 auto;
   <section class="view" id="v-ajustes" hidden>
     <div class="card" id="cardViagens">
       <h2>Minhas viagens</h2>
-      <p class="note" style="margin-top:0">Terminou uma viagem? Toque em <b>“Começar nova viagem”</b>. A viagem atual fica guardada aqui embaixo, com o relatório, e o app volta a zero: gastos, km, roteiro e datas. Os dados do carro continuam.</p>
-      <button class="btn primary block" type="button" data-nova-viagem>🚗 Começar nova viagem</button>
+      <p class="note" style="margin-top:0">Chegou ao destino? Toque em <b>“Terminei a viagem”</b>. A viagem fica guardada para sempre aqui embaixo, com o relatório, e o app fica zerado esperando a próxima viagem. Os dados do carro continuam.</p>
+      <button class="btn primary block" type="button" data-nova-viagem>✅ Terminei a viagem: guardar</button>
       <div id="confirmNova" class="hint" style="margin-top:8px" hidden>
         <div class="field" style="margin-bottom:8px"><label for="novaNome">Nome para guardar a viagem atual</label><input id="novaNome" placeholder="ex.: Recife → Porto de Galinhas"></div>
-        <div class="row"><button class="btn sm primary" type="button" id="btnNovaSim">Guardar e zerar</button><button class="btn sm" type="button" id="btnNovaNao">Cancelar</button></div>
+        <div class="row"><button class="btn sm primary" type="button" id="btnNovaSim">Guardar viagem</button><button class="btn sm" type="button" id="btnNovaNao">Cancelar</button></div>
       </div>
       <div class="list" id="listaViagens" style="margin-top:6px"></div>
     </div>
@@ -444,11 +446,6 @@ dialog.rel{max-width:720px;width:100%;height:100%;max-height:100%;margin:0 auto;
         <button class="btn" type="button" id="btnExemplo">Ver um exemplo</button>
       </div>
       <input type="file" id="fileImport" accept="application/json,.json" hidden>
-      <button class="btn danger block" type="button" id="btnLimpar" style="margin-top:8px">Apagar a viagem atual</button>
-      <div id="confirmLimpar" class="hint" style="margin-top:8px" hidden>
-        Isso apaga os lançamentos e o roteiro da viagem atual. O histórico de viagens continua guardado.
-        <div class="row" style="margin-top:8px"><button class="btn sm danger" type="button" id="btnLimparSim">Sim, apagar</button><button class="btn sm" type="button" id="btnLimparNao">Cancelar</button></div>
-      </div>
     </div>
     <p class="note" style="text-align:center">Mapas © colaboradores OpenStreetMap. Preço de combustível é o que você registra; para a média oficial, veja a pesquisa semanal da ANP.</p>
   </section>
@@ -493,8 +490,8 @@ dialog.rel{max-width:720px;width:100%;height:100%;max-height:100%;margin:0 auto;
 <!-- Relatório da viagem -->
 <dialog id="dRel" class="rel">
   <div class="relTopo noPrint">
-    <button class="btn sm" type="button" id="relFechar">← Voltar</button>
-    <div class="row"><button class="btn sm" type="button" id="relZap">WhatsApp</button><button class="btn sm primary" type="button" id="relPdf">Salvar PDF</button></div>
+    <button class="btn sm" type="button" id="relFechar" aria-label="Voltar">←</button>
+    <div class="row"><button class="btn sm" type="button" id="relZap">WhatsApp</button><button class="btn sm" type="button" id="relGuardar" data-nova-viagem>✅ Terminei</button><button class="btn sm primary" type="button" id="relPdf">PDF</button></div>
   </div>
   <div id="relConteudo"></div>
 </dialog>
@@ -1245,6 +1242,7 @@ function montarRelatorio(){
   if(S.roteiro.length) h += card("🗺️ Roteiro", `<p style="margin:0">${S.roteiro.map((p,i)=>`<b>${i+1}.</b> ${esc(p.nome)}${num(p.noites)?` (${num(p.noites)} noite${num(p.noites)>1?"s":""})`:""}`).join(" → ")}</p>`);
   h += `<p class="note" style="text-align:center">Relatório feito pelo Minha Rota em ${new Date().toLocaleDateString("pt-BR")}.</p>`;
   $("#relConteudo").innerHTML = h;
+  $("#relGuardar").hidden = !!relViagem;
 }
 function textoRelatorio(){
   const t = totais(), per = periodoViagem();
@@ -1264,36 +1262,40 @@ document.addEventListener("click", e => {
   if(e.target.closest("[data-relatorio]")) abrirRelatorio();
   const v = e.target.closest("[data-viagem]"); if(v){ const [acao,id]=v.dataset.viagem.split(":"); const vg=(S.viagens||[]).find(x=>x.id===id); if(!vg) return;
     if(acao==="ver") abrirRelatorio(vg);
-    if(acao==="tira"){ if(v.dataset.ok){ S.viagens=S.viagens.filter(x=>x.id!==id); save(); renderViagens(); toast("Viagem apagada"); } else { v.dataset.ok="1"; v.textContent="Toque de novo para apagar"; } } }
-  if(e.target.closest("[data-nova-viagem]")){ go("ajustes"); $("#confirmNova").hidden=false; comDados(null,()=>{ $("#novaNome").value = nomeViagem()==="Minha viagem" ? "" : nomeViagem(); }); setTimeout(()=>$("#cardViagens").scrollIntoView({behavior:"smooth"}),100); }
+    if(acao==="tira" && vg.exemplo){ if(v.dataset.ok){ S.viagens=S.viagens.filter(x=>x.id!==id); save(); renderViagens(); toast("Exemplo tirado"); } else { v.dataset.ok="1"; v.textContent="Toque de novo"; } } }
+  if(e.target.closest("[data-nova-viagem]")){ if($("#dRel").open) $("#dRel").close(); go("ajustes"); $("#confirmNova").hidden=false; comDados(null,()=>{ $("#novaNome").value = nomeViagem()==="Minha viagem" ? "" : nomeViagem(); }); setTimeout(()=>$("#cardViagens").scrollIntoView({behavior:"smooth"}),100); }
 });
 function renderViagens(){
-  const L_ = S.viagens||[];
-  const soma = L_.reduce((a,v)=>{ const t=comDados(v,totais); return {km:a.km+t.km, total:a.total+t.total, noites:a.noites+t.noites}; },{km:0,total:0,noites:0});
+  const L_ = (S.viagens||[]).map(v=>({...v, exemplo: v.exemplo || /^Exemplo/.test(v.config?.veiculo||"")}));
+  const soma = L_.filter(v=>!v.exemplo).reduce((a,v)=>{ const t=comDados(v,totais); return {km:a.km+t.km, total:a.total+t.total, noites:a.noites+t.noites}; },{km:0,total:0,noites:0});
   $("#listaViagens").innerHTML = L_.length ? `<div class="stats" style="margin-top:12px">
-      <div class="stat"><span class="label">Viagens feitas</span><b>${L_.length}</b></div>
+      <div class="stat"><span class="label">Viagens feitas</span><b>${L_.filter(v=>!v.exemplo).length}</b></div>
       <div class="stat"><span class="label">Km rodados</span><b>${soma.km>0?n1(soma.km)+" km":"—"}</b></div>
       <div class="stat"><span class="label">Gasto total</span><b>${brl(soma.total)}</b></div>
       <div class="stat"><span class="label">Noites fora</span><b>${soma.noites}</b></div></div>
     <div class="label" style="margin:12px 0 2px">Histórico de viagens</div>` + L_.slice().reverse().map(v=>{
     const t = comDados(v, totais), per = comDados(v, periodoViagem);
     return `<div class="item"><div class="ico out">${ICON.out}</div><div style="min-width:0"><div class="t">${esc(v.nome)}</div><div class="s">${esc([per.ini?fmtData(per.ini)+(per.fim&&per.fim!==per.ini?" a "+fmtData(per.fim):""):"", t.km>0?n1(t.km)+" km":""].filter(Boolean).join(" · "))}</div></div><div class="v">${brl(t.total)}</div>
-      <div class="acts"><button class="btn sm primary" type="button" data-viagem="ver:${v.id}">Ver relatório</button><button class="btn sm danger" type="button" data-viagem="tira:${v.id}">Apagar</button></div></div>`;
+      <div class="acts"><button class="btn sm primary" type="button" data-viagem="ver:${v.id}">Ver relatório</button>${v.exemplo ? `<button class="btn sm danger" type="button" data-viagem="tira:${v.id}">Tirar exemplo</button>` : ""}</div></div>`;
   }).join("") : "";
 }
 $("#btnNovaNao").onclick = () => { $("#confirmNova").hidden = true; };
 $("#btnNovaSim").onclick = () => {
-  const tem = S.abast.length || S.hosp.length || S.outros.length || S.roteiro.length;
-  const d = def(), c = S.config;
+  const exemplo = S.exemplo || /^Exemplo/.test(S.config.veiculo||"");
+  const tem = !exemplo && (S.abast.length || S.hosp.length || S.outros.length || S.roteiro.length);
+  const d = def(), c = {...S.config}; let guardada = null;
+  if(exemplo){ c.veiculo=""; S.abast=[]; }
   if(tem){
     const nome = $("#novaNome").value.trim() || nomeViagem();
-    S.viagens = [...(S.viagens||[]), {id:uid(), nome, guardada:new Date().toISOString(), config:{...c}, abast:S.abast, hosp:S.hosp, outros:S.outros, roteiro:S.roteiro.map(({id,nome,lat,lng,noites,desc})=>({id,nome,lat,lng,noites,desc}))}];
+    guardada = {id:uid(), nome, guardada:new Date().toISOString(), config:{...c}, abast:S.abast, hosp:S.hosp, outros:S.outros, roteiro:S.roteiro.map(({id,nome,lat,lng,noites,desc})=>({id,nome,lat,lng,noites,desc}))};
+    S.viagens = [...(S.viagens||[]), guardada];
   }
   const odos = S.abast.map(a=>num(a.odo)).filter(x=>x>0);
   S = {...d, viagens:S.viagens||[], ultimaCopia:S.ultimaCopia,
     config:{...d.config, veiculo:c.veiculo, consumo:c.consumo, tanque:c.tanque, pessoas:c.pessoas, comb:c.comb, precoRef:c.precoRef, odoIni: odos.length ? String(Math.max(...odos)) : ""}};
   $("#confirmNova").hidden = true; save(); renderAjustes(); renderViagens();
-  toast(tem ? "Viagem guardada. Tudo zerado para a nova viagem!" : "Tudo zerado para a nova viagem!");
+  toast(tem ? "Viagem guardada! O app está zerado esperando a próxima." : exemplo ? "Exemplo tirado. Tudo zerado!" : "Tudo zerado para a próxima viagem!");
+  if(guardada) setTimeout(()=>abrirRelatorio(guardada), 600);
 };
 $("#relFechar").onclick = () => $("#dRel").close();
 $("#relPdf").onclick = () => { toast("Escolha “Salvar como PDF”"); $("#dRel").scrollTop=0; setTimeout(()=>window.print(), 300); };
@@ -1344,12 +1346,9 @@ $("#fileImport").onchange = async e => {
   catch(_){ toast("Esse arquivo não é uma cópia do Minha Rota."); }
   e.target.value="";
 };
-$("#btnLimpar").onclick = () => $("#confirmLimpar").hidden=false;
-$("#btnLimparNao").onclick = () => $("#confirmLimpar").hidden=true;
-$("#btnLimparSim").onclick = () => { S={...def(), viagens:S.viagens||[]}; $("#confirmLimpar").hidden=true; save(); renderAjustes(); toast("Dados apagados"); };
 $("#btnExemplo").onclick = () => {
   const d=def();
-  S = {...d, viagens:S.viagens||[], config:{...d.config, veiculo:"Exemplo · Onix 1.0", consumo:13, odoIni:"48210", ini:"2026-12-20", fim:"2026-12-28", pessoas:2, orcamento:"4500"},
+  S = {...d, exemplo:true, viagens:S.viagens||[], config:{...d.config, veiculo:"Exemplo · Onix 1.0", consumo:13, odoIni:"48210", ini:"2026-12-20", fim:"2026-12-28", pessoas:2, orcamento:"4500"},
     abast:[
       {id:uid(),posto:"Posto Exemplo BR-232",comb:"Gasolina comum",data:"2026-12-20T07:40",preco:6.29,litros:38.5,total:242.17,odo:"48210",cidade:"Recife",cheio:true,lat:-8.0631,lng:-34.9213},
       {id:uid(),posto:"Posto Exemplo Gravatá",comb:"Gasolina comum",data:"2026-12-20T10:15",preco:6.19,litros:7.6,total:47.04,odo:"48298",cidade:"Gravatá",cheio:true,lat:-8.2011,lng:-35.5646},
@@ -1364,7 +1363,7 @@ $("#btnExemplo").onclick = () => {
       {id:uid(),cat:"Pedágio",valor:7.6,desc:"Pedágio exemplo",data:"2026-12-25T15:50",cidade:"Cabo de Santo Agostinho",lat:-8.29,lng:-35.03},
       {id:uid(),cat:"Alimentação",valor:142,desc:"Almoço exemplo",data:"2026-12-21T13:00",cidade:"Gravatá",lat:-8.2,lng:-35.565}
     ], trajeto:[]};
-  save(); renderAjustes(); toast("Exemplo carregado. Apague antes de viajar.");
+  save(); renderAjustes(); toast("Exemplo carregado. Para tirar, toque em “Terminei a viagem”.");
 };
 
 /* ---------- Início ---------- */

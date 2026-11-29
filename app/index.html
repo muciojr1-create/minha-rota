@@ -404,6 +404,7 @@ dialog.rel{max-width:720px;width:100%;height:100%;max-height:100%;margin:0 auto;
       <p class="note" style="margin-top:0">Chegou ao destino? Toque em <b>“Terminei a viagem”</b>. A viagem fica guardada para sempre aqui embaixo, com o relatório, e o app fica zerado esperando a próxima viagem. Os dados do carro continuam.</p>
       <button class="btn primary block" type="button" data-nova-viagem>✅ Terminei a viagem: guardar</button>
       <div id="confirmNova" class="hint" style="margin-top:8px" hidden>
+        <div class="field" style="margin-bottom:8px"><label for="novaKmF">Km do último abastecimento até o destino (painel)</label><input id="novaKmF" type="number" step="0.1" inputmode="decimal" placeholder="ex.: 120"></div>
         <div class="field" style="margin-bottom:8px"><label for="novaNome">Nome para guardar a viagem atual</label><input id="novaNome" placeholder="ex.: Recife → Porto de Galinhas"></div>
         <div class="row"><button class="btn sm primary" type="button" id="btnNovaSim">Guardar viagem</button><button class="btn sm" type="button" id="btnNovaNao">Cancelar</button></div>
       </div>
@@ -478,11 +479,13 @@ dialog.rel{max-width:720px;width:100%;height:100%;max-height:100%;margin:0 auto;
     </div>
     <div class="field"><label for="aPreco">Preço do litro (R$) — o app calcula sozinho</label><input id="aPreco" type="number" step="0.001" inputmode="decimal" placeholder="calculado"></div>
     <div class="grid2">
-      <div class="field"><label for="aOdo">Hodômetro (km)</label><input id="aOdo" type="number" inputmode="numeric" placeholder="opcional"></div>
+      <div class="field"><label for="aKmP">Km desde o último abastecimento</label><input id="aKmP" type="number" step="0.1" inputmode="decimal" placeholder="ex.: 400"></div>
       <div class="field"><label for="aCidade">Cidade</label><input id="aCidade"></div>
     </div>
+    <p class="note" id="aKmInfo" style="margin:-4px 0 0">Olhe o km parcial no painel e depois <b>zere</b> o painel. No primeiro abastecimento da viagem, deixe em branco.</p>
+    <details class="note"><summary>Prefiro usar o km total do painel</summary><div class="field" style="margin-top:6px"><label for="aOdo">Km total do painel (hodômetro)</label><input id="aOdo" type="number" inputmode="numeric" placeholder="opcional"></div></details>
     <label class="check"><input type="checkbox" id="aCheio" checked> Completei o tanque</label>
-    <p class="note" style="margin:0">Com o hodômetro e o tanque cheio, o app calcula o seu consumo real (km/l).</p>
+    <p class="note" style="margin:0">Com os km e o tanque cheio, o app calcula quantos km o carro fez por litro.</p>
     <button class="btn primary" type="submit" id="aSalvar">Salvar abastecimento</button>
   </form>
 </dialog>
@@ -631,6 +634,14 @@ window.addEventListener("hashchange", () => go(location.hash.slice(1)));
 
 /* ---------- Cálculos ---------- */
 function kmGps(){ return S.rotaFeita?.km || 0; }
+function kmParciais(){ const k = S.abast.reduce((s,a)=>s+num(a.kmParcial),0) + num(S.kmFinal); return k>0 ? k : null; }
+// consumo de cada abastecimento feito com o km parcial (zerado no abastecimento anterior)
+function consumoParcial(){
+  const f = [...S.abast].sort((a,b)=>(a.data||"").localeCompare(b.data||""));
+  let km=0, l=0, ak=0, al=0; const por = {};
+  for(const a of f){ if(num(a.kmParcial)>0){ ak+=num(a.kmParcial); al+=num(a.litros); if(a.cheio){ if(al>0){ km+=ak; l+=al; por[a.id]=ak/al; } ak=0; al=0; } } }
+  return {km, l, por};
+}
 function kmOdo(){
   const odos = S.abast.map(a=>num(a.odo)).filter(x=>x>0);
   const ini = num(S.config.odoIni);
@@ -645,6 +656,7 @@ function consumoReal(){
     if(prev!==null){ acc += num(a.litros); if(a.cheio){ km += num(a.odo)-prev; l += acc; prev=num(a.odo); acc=0; } }
     else if(a.cheio){ prev = num(a.odo); }
   }
+  const cp = consumoParcial(); km += cp.km; l += cp.l;
   return l>0 && km>0 ? km/l : null;
 }
 function totais(){
@@ -652,7 +664,8 @@ function totais(){
   const litros = S.abast.reduce((s,a)=>s+num(a.litros),0);
   const hosp = S.hosp.reduce((s,h)=>s+num(h.valor),0);
   const out = S.outros.reduce((s,o)=>s+num(o.valor),0);
-  const ko = kmOdo(), kg = kmGps();
+  const kp = kmParciais(), kd = kmOdo(), kg = kmGps();
+  const ko = kp!=null || kd!=null ? (kp||0)+(kd||0) : null;
   const km = ko ?? (kg>0 ? kg : 0);
   return {fuel, litros, hosp, out, total:fuel+hosp+out, km, ko, kg, pm: litros>0 ? fuel/litros : null, cons: consumoReal(), noites: S.hosp.reduce((s,h)=>s+noites(h.checkin,h.checkout),0)};
 }
@@ -663,10 +676,10 @@ function renderInicio(){
   const t = totais();
   const kmInt = Math.floor(t.km), dec = Math.floor((t.km - kmInt)*10);
   $("#odo").innerHTML = String(kmInt).padStart(5,"0").split("").map(d=>`<span>${d}</span>`).join("") + `<span class="dec">${dec}</span><em>km</em>`;
-  $("#kmFonte").textContent = t.ko!=null ? "pelo hodômetro" : (t.kg>0 ? "pelas estradas" : "sem dados");
+  $("#kmFonte").textContent = t.ko!=null ? "pelo painel do carro" : (t.kg>0 ? "pelas estradas" : "sem dados");
   $("#kmDetalhe").textContent = t.ko!=null && t.kg>0 ? `Pelas estradas, entre os pontos marcados: ${n1(t.kg)} km.` :
-    t.ko==null && t.kg===0 ? "Informe o hodômetro na saída (Ajustes) e a cada abastecimento." :
-    t.ko==null ? "Para mais precisão, anote o hodômetro nos abastecimentos." : "";
+    t.ko==null && t.kg===0 ? "A cada abastecimento, coloque os km que o painel marcou desde o último e zere o painel. O app vai somando." :
+    t.ko==null ? "Para mais precisão, coloque os km do painel em cada abastecimento." : "";
   $("#totalGeral").textContent = brl(t.total);
   $("#sFuel").textContent = brl(t.fuel); $("#sHosp").textContent = brl(t.hosp); $("#sOut").textContent = brl(t.out);
   $("#sCkm").textContent = t.km>0 ? brl(t.total/t.km) : "—";
@@ -700,7 +713,7 @@ function todosLancamentos(){
 }
 function itemHTML(x, acoes){
   let ico, t, s, v, sub="";
-  if(x._t==="abast"){ ico="fuel"; t=x.posto||"Posto"; s=[x.cidade, fmtData(x.data)].filter(Boolean).join(" · "); v=brl(x.total); sub=`${n1(x.litros)} l · ${brl(x.preco)}/l`; }
+  if(x._t==="abast"){ ico="fuel"; t=x.posto||"Posto"; s=[x.cidade, fmtData(x.data)].filter(Boolean).join(" · "); v=brl(x.total); sub=`${n1(x.litros)} l · ${brl(x.preco)}/l${num(x.kmParcial)?` · ${n1(x.kmParcial)} km`:""}`; }
   else if(x._t==="hosp"){ ico="hosp"; t=x.nome; const nn=noites(x.checkin,x.checkout); s=[x.cidade, x.plat, x.checkin?fmtData(x.checkin):""].filter(Boolean).join(" · "); v=brl(x.valor); sub = nn ? `${nn} noite${nn>1?"s":""}` : ""; }
   else { ico="out"; t=x.desc||x.cat; s=[x.cat!==t?x.cat:"", x.cidade, fmtData(x.data)].filter(Boolean).join(" · "); v=brl(x.valor); }
   const ac = acoes ? `<div class="acts">
@@ -760,7 +773,7 @@ function abrir(tipo, id){
     $("#aComb").innerHTML = COMBS.map(c=>`<option>${c}</option>`).join("");
     $("#aPosto").value = a?.posto||""; $("#aComb").value = a?.comb||S.config.comb; $("#aData").value = a?.data||localDT();
     $("#aPreco").value = a?.preco||""; $("#aLitros").value = a?.litros||""; $("#aTotal").value = a?.total||""; editados = a ? ["total","litros"] : [];
-    $("#aOdo").value = a?.odo||""; $("#aCidade").value = a?.cidade||""; $("#aCheio").checked = a ? !!a.cheio : true;
+    $("#aOdo").value = a?.odo||""; $("#aKmP").value = a?.kmParcial||""; kmInfo(); $("#aCidade").value = a?.cidade||""; $("#aCheio").checked = a ? !!a.cheio : true;
     $("#dlPostos").innerHTML = [...new Set([...pertoCache.filter(p=>p.tipo==="posto").map(p=>p.nome), ...S.abast.map(x=>x.posto)].filter(Boolean))].map(n=>`<option value="${esc(n)}">`).join("");
     $("#dAbast").showModal();
     if(a && a.lat){ formLoc={lat:a.lat,lng:a.lng,cidade:a.cidade}; setLoc("#aLoc",formLoc); } else pegarLocForm("#aLoc","#aCidade","#aPosto");
@@ -786,6 +799,12 @@ $("#hNome").addEventListener("change", () => { // ao escolher hospedagem da busc
   if(p){ formLoc={lat:p.lat,lng:p.lng,cidade:here?.cidade||""}; setLoc("#hLoc",formLoc); }
 });
 // cálculo automático litros/total
+function kmInfo(){
+  const outros = S.abast.filter(a=>a.id!==editId).reduce((s,a)=>s+num(a.kmParcial),0), este = num($("#aKmP").value);
+  const l = num($("#aLitros").value);
+  $("#aKmInfo").innerHTML = outros+este>0 ? `Total da viagem até aqui: <b>${n1(outros+este)} km</b>${este&&l&&$("#aCheio").checked?` · este tanque: <b>${n1(este/l)} km/l</b>`:""}. Depois de salvar, <b>zere</b> o painel.` : `Olhe o km parcial no painel e depois <b>zere</b> o painel. No primeiro abastecimento da viagem, deixe em branco.`;
+}
+["#aKmP","#aLitros","#aTotal","#aCheio"].forEach(id=>$(id).addEventListener("input", ()=>setTimeout(kmInfo)));
 let editados = []; // os dois últimos campos que a pessoa digitou; o terceiro é calculado
 function calcAbast(campo){
   editados = [campo, ...editados.filter(x=>x!==campo)].slice(0,2);
@@ -806,7 +825,7 @@ $("#fAbast").addEventListener("submit", e => {
   if(!preco && total && litros) preco = +(total/litros).toFixed(3);
   if(!total || !litros){ e.preventDefault(); toast("Coloque o valor pago e os litros."); return; }
   const old = editId ? S.abast.find(x=>x.id===editId) : {};
-  upsert("abast", {...old, id:editId||uid(), posto:$("#aPosto").value.trim(), comb:$("#aComb").value, data:$("#aData").value, preco, litros:+litros.toFixed(2), total:+total.toFixed(2), odo:$("#aOdo").value, cidade:$("#aCidade").value.trim(), cheio:$("#aCheio").checked, lat:formLoc?.lat??old?.lat??null, lng:formLoc?.lng??old?.lng??null});
+  upsert("abast", {...old, id:editId||uid(), posto:$("#aPosto").value.trim(), comb:$("#aComb").value, data:$("#aData").value, preco, litros:+litros.toFixed(2), total:+total.toFixed(2), odo:$("#aOdo").value, kmParcial:num($("#aKmP").value)||"", cidade:$("#aCidade").value.trim(), cheio:$("#aCheio").checked, lat:formLoc?.lat??old?.lat??null, lng:formLoc?.lng??old?.lng??null});
   save(); toast("Abastecimento salvo");
 });
 $("#fHosp").addEventListener("submit", () => {
@@ -1202,6 +1221,7 @@ function montarRelatorio(){
   const ab = todosLancamentos().filter(x=>x._t==="abast").sort(asc);
   const hs = todosLancamentos().filter(x=>x._t==="hosp").sort(asc);
   const os = todosLancamentos().filter(x=>x._t==="outro").sort(asc);
+  const cpRel = consumoParcial();
   const card = (titulo, corpo) => `<div class="card"><h2>${titulo}</h2>${corpo}</div>`;
   const vazio = txt => `<p class="note" style="margin:0">${txt}</p>`;
   const pct = v => t.total>0 ? (v/t.total*100) : 0;
@@ -1219,7 +1239,7 @@ function montarRelatorio(){
     <div class="legend" style="margin-bottom:12px"><span><i style="background:var(--sea)"></i>Combustível ${brl(t.fuel)}</span><span><i style="background:var(--coral)"></i>Hospedagem ${brl(t.hosp)}</span><span><i style="background:var(--leaf)"></i>Outros ${brl(t.out)}</span></div>
     <div class="stats">${st.map(([k,v])=>`<div class="stat"><span class="label">${k}</span><b>${v}</b></div>`).join("")}</div>`);
   h += card(`⛽ Combustível · ${brl(t.fuel)}`, ab.length ? `<table class="relTab"><thead><tr><th>Dia</th><th>Onde</th><th class="n">Litros</th><th class="n">R$/l</th><th class="n">Pago</th></tr></thead><tbody>${
-    ab.map(a=>`<tr><td>${fmtData(a.data?.slice(0,10))}</td><td>${esc(a.posto||"Posto")}<br><span class="muted">${esc(a.cidade||"")}${num(a.odo)?" · "+esc(a.odo)+" km":""}</span></td><td class="n">${n1(a.litros)}</td><td class="n">${brl(a.preco)}</td><td class="n">${brl(a.total)}</td></tr>`).join("")
+    ab.map(a=>`<tr><td>${fmtData(a.data?.slice(0,10))}</td><td>${esc(a.posto||"Posto")}<br><span class="muted">${esc(a.cidade||"")}${num(a.kmParcial)?" · "+n1(a.kmParcial)+" km rodados"+(cpRel.por[a.id]?" ("+n1(cpRel.por[a.id])+" km/l)":""):""}${num(a.odo)?" · painel "+esc(a.odo)+" km":""}</span></td><td class="n">${n1(a.litros)}</td><td class="n">${brl(a.preco)}</td><td class="n">${brl(a.total)}</td></tr>`).join("")
     }</tbody><tfoot><tr><td colspan="2">${ab.length} abastecimento${ab.length>1?"s":""}</td><td class="n">${n1(t.litros)}</td><td class="n">${t.pm?brl(t.pm):""}</td><td class="n">${brl(t.fuel)}</td></tr></tfoot></table>` : vazio("Nenhum abastecimento lançado."));
   h += card(`🛏️ Hospedagem · ${brl(t.hosp)}`, hs.length ? `<table class="relTab"><thead><tr><th>Entrada</th><th>Onde</th><th class="n">Noites</th><th class="n">Valor</th></tr></thead><tbody>${
     hs.map(x=>{ const nn=noites(x.checkin,x.checkout); return `<tr><td>${fmtData(x.checkin)}</td><td>${esc(x.nome)}<br><span class="muted">${esc([x.cidade,x.plat].filter(Boolean).join(" · "))}${nn?" · "+brl(num(x.valor)/nn)+"/noite":""}</span></td><td class="n">${nn}</td><td class="n">${brl(x.valor)}</td></tr>`; }).join("")
@@ -1281,13 +1301,14 @@ function renderViagens(){
 }
 $("#btnNovaNao").onclick = () => { $("#confirmNova").hidden = true; };
 $("#btnNovaSim").onclick = () => {
+  const kf = num($("#novaKmF").value); if(kf>0) S.kmFinal = kf; $("#novaKmF").value = "";
   const exemplo = S.exemplo || /^Exemplo/.test(S.config.veiculo||"");
   const tem = !exemplo && (S.abast.length || S.hosp.length || S.outros.length || S.roteiro.length);
   const d = def(), c = {...S.config}; let guardada = null;
   if(exemplo){ c.veiculo=""; S.abast=[]; }
   if(tem){
     const nome = $("#novaNome").value.trim() || nomeViagem();
-    guardada = {id:uid(), nome, guardada:new Date().toISOString(), config:{...c}, abast:S.abast, hosp:S.hosp, outros:S.outros, roteiro:S.roteiro.map(({id,nome,lat,lng,noites,desc})=>({id,nome,lat,lng,noites,desc}))};
+    guardada = {id:uid(), nome, kmFinal:S.kmFinal||"", guardada:new Date().toISOString(), config:{...c}, abast:S.abast, hosp:S.hosp, outros:S.outros, roteiro:S.roteiro.map(({id,nome,lat,lng,noites,desc})=>({id,nome,lat,lng,noites,desc}))};
     S.viagens = [...(S.viagens||[]), guardada];
   }
   const odos = S.abast.map(a=>num(a.odo)).filter(x=>x>0);
@@ -1334,7 +1355,7 @@ $("#btnExport").onclick = async () => {
 $("#btnCsv").onclick = () => {
   const linhas = [["tipo","data","nome","cidade","detalhe","litros","preco_litro","valor","hodometro","lat","lng"]];
   todosLancamentos().reverse().forEach(x=>{
-    if(x._t==="abast") linhas.push(["combustivel",x.data,x.posto,x.cidade,x.comb,x.litros,x.preco,x.total,x.odo,x.lat,x.lng]);
+    if(x._t==="abast") linhas.push(["combustivel",x.data,x.posto,x.cidade,x.comb,x.litros,x.preco,x.total,x.odo||(x.kmParcial?x.kmParcial+" parcial":""),x.lat,x.lng]);
     else if(x._t==="hosp") linhas.push(["hospedagem",x.checkin,x.nome,x.cidade,`${x.plat} ${noites(x.checkin,x.checkout)} noites`,"","",x.valor,"",x.lat,x.lng]);
     else linhas.push(["outro",x.data,x.desc,x.cidade,x.cat,"","",x.valor,"",x.lat,x.lng]);
   });

@@ -180,6 +180,31 @@ header.top h1{color:color-mix(in srgb,var(--tint) 70%,var(--ink))}
 .item:active{background:color-mix(in srgb,var(--tint) 8%,transparent)}
 .fotoH{width:56px;height:56px;border-radius:10px;object-fit:cover;flex:none;background:var(--surface2)}
 .btn.fotos{background:color-mix(in srgb,var(--coral) 14%,var(--surface));border-color:color-mix(in srgb,var(--coral) 40%,var(--line));color:color-mix(in srgb,var(--coral) 75%,var(--ink))}
+.relBtn{background:color-mix(in srgb,var(--sun) 18%,var(--surface));border-color:color-mix(in srgb,var(--sun) 50%,var(--line))}
+dialog.rel{max-width:720px;width:100%;height:100%;max-height:100%;margin:0 auto;border-radius:0;background:var(--bg)}
+.relTopo{position:sticky;top:0;z-index:2;display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 16px;padding-top:calc(10px + env(safe-area-inset-top,0px));background:var(--surface);border-bottom:1px solid var(--line)}
+#relConteudo{padding:16px;display:flex;flex-direction:column;gap:14px}
+.relCab{background:linear-gradient(135deg,var(--sea),color-mix(in srgb,var(--sea) 60%,var(--leaf)));color:#fff;border-radius:var(--r);padding:18px}
+.relCab h2{font-size:22px;font-weight:800}
+.relCab p{margin:4px 0 0;opacity:.9;font-size:13.5px}
+.relCab .tot{font-size:32px;font-weight:800;margin-top:10px;letter-spacing:-.02em}
+.relTab{width:100%;border-collapse:collapse;font-size:13px}
+.relTab th{text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);font-weight:600;padding:6px 4px;border-bottom:1px solid var(--line)}
+.relTab td{padding:8px 4px;border-bottom:1px solid var(--line);vertical-align:top}
+.relTab td.n,.relTab th.n{text-align:right;white-space:nowrap}
+.relTab tfoot td{font-weight:700;border-bottom:0}
+.relBar{display:flex;height:14px;border-radius:99px;overflow:hidden;margin:8px 0}
+@media print{
+  @page{margin:12mm}
+  body>*:not(#dRel){display:none!important}
+  body{background:#fff!important}
+  html,body{height:auto!important;overflow:visible!important}
+  dialog.rel{position:absolute;inset:0 auto auto 0;display:block;height:auto;max-height:none;overflow:visible;max-width:none;background:#fff;color:#000}
+  dialog.rel::backdrop{display:none}
+  .noPrint{display:none!important}
+  .card,.relCab{break-inside:avoid;box-shadow:none;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .view > *{animation:none!important}
+}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -252,6 +277,7 @@ header.top h1{color:color-mix(in srgb,var(--tint) 70%,var(--ink))}
       <div class="spread"><h2>Últimos lançamentos</h2><button class="btn sm" type="button" data-go="gastos">Ver tudo</button></div>
       <div class="list" id="ultimos"></div>
     </div>
+    <button class="btn block relBtn" type="button" data-relatorio>📋 Relatório da viagem</button>
   </section>
 
   <!-- ROTEIRO -->
@@ -343,6 +369,11 @@ header.top h1{color:color-mix(in srgb,var(--tint) 70%,var(--ink))}
 
   <!-- MAPA FINAL -->
   <section class="view" id="v-mapa" hidden>
+    <div class="card relCard">
+      <h2>Terminou a viagem?</h2>
+      <p class="note" style="margin-top:0">Veja o relatório completo: combustível, hospedagem, outros gastos, quilômetros e gastos por dia e por cidade. Dá para salvar em PDF ou mandar no WhatsApp.</p>
+      <button class="btn primary block" type="button" data-relatorio>📋 Ver relatório da viagem</button>
+    </div>
     <div class="card">
       <div class="spread" style="margin-bottom:10px;flex-wrap:wrap"><h2 style="margin:0">Mapa da viagem</h2><div class="row"><button class="btn sm primary" type="button" id="btnGoogleViagem2">Abrir no Google Maps</button><button class="btn sm" type="button" id="btnCopiar">Copiar resumo</button></div></div>
       <div class="map tall" id="mapFinal"></div>
@@ -447,6 +478,15 @@ header.top h1{color:color-mix(in srgb,var(--tint) 70%,var(--ink))}
     <p class="note" style="margin:0">Com o hodômetro e o tanque cheio, o app calcula o seu consumo real (km/l).</p>
     <button class="btn primary" type="submit" id="aSalvar">Salvar abastecimento</button>
   </form>
+</dialog>
+
+<!-- Relatório da viagem -->
+<dialog id="dRel" class="rel">
+  <div class="relTopo noPrint">
+    <button class="btn sm" type="button" id="relFechar">← Voltar</button>
+    <div class="row"><button class="btn sm" type="button" id="relZap">WhatsApp</button><button class="btn sm primary" type="button" id="relPdf">Salvar PDF</button></div>
+  </div>
+  <div id="relConteudo"></div>
 </dialog>
 
 <!-- Formulário: hospedagem -->
@@ -1129,9 +1169,91 @@ function renderMapaFinal(){
 }
 $("#btnCopiar").onclick = async () => {
   const t = totais();
-  const txt = `Viagem Pernambuco${S.config.veiculo?" ("+S.config.veiculo+")":""}\nDistância: ${n1(t.km)} km\nCombustível: ${brl(t.fuel)} · ${n1(t.litros)} l${t.pm?" · média "+brl(t.pm)+"/l":""}\nHospedagem: ${brl(t.hosp)} · ${t.noites} noites\nOutros: ${brl(t.out)}\nTOTAL: ${brl(t.total)}${t.km>0?" · "+brl(t.total/t.km)+"/km":""}${t.cons?"\nConsumo real: "+n1(t.cons)+" km/l":""}`;
+  const txt = `${nomeViagem()}${S.config.veiculo?" ("+S.config.veiculo+")":""}\nDistância: ${n1(t.km)} km\nCombustível: ${brl(t.fuel)} · ${n1(t.litros)} l${t.pm?" · média "+brl(t.pm)+"/l":""}\nHospedagem: ${brl(t.hosp)} · ${t.noites} noites\nOutros: ${brl(t.out)}\nTOTAL: ${brl(t.total)}${t.km>0?" · "+brl(t.total/t.km)+"/km":""}${t.cons?"\nConsumo real: "+n1(t.cons)+" km/l":""}`;
   try{ await navigator.clipboard.writeText(txt); toast("Resumo copiado"); }
   catch(e){ if(navigator.share){ try{ await navigator.share({text:txt}); }catch(_){} } else toast("Não consegui copiar"); }
+};
+
+/* ---------- Relatório da viagem ---------- */
+function nomeViagem(){
+  const o = S.config.origem || S.roteiro[0]?.nome || "";
+  const d = S.roteiro.length>1 ? S.roteiro[S.roteiro.length-1].nome : "";
+  return o && d && o!==d ? `${o} → ${d}` : (d || o || "Minha viagem");
+}
+function periodoViagem(){
+  const L_ = todosLancamentos().map(x=>x._d.slice(0,10)).filter(Boolean).sort();
+  const ini = S.config.ini || L_[0] || "", fim = S.config.fim || L_[L_.length-1] || "";
+  return {ini, fim, dias: ini&&fim ? noites(ini,fim)+1 : null};
+}
+function abrirRelatorio(){
+  const t = totais(), per = periodoViagem(), pes = Math.max(1,num(S.config.pessoas)||1);
+  const asc = (a,b)=>a._d.localeCompare(b._d);
+  const ab = todosLancamentos().filter(x=>x._t==="abast").sort(asc);
+  const hs = todosLancamentos().filter(x=>x._t==="hosp").sort(asc);
+  const os = todosLancamentos().filter(x=>x._t==="outro").sort(asc);
+  const card = (titulo, corpo) => `<div class="card"><h2>${titulo}</h2>${corpo}</div>`;
+  const vazio = txt => `<p class="note" style="margin:0">${txt}</p>`;
+  const pct = v => t.total>0 ? (v/t.total*100) : 0;
+  const quando = per.ini ? `${fmtData(per.ini)}${per.fim && per.fim!==per.ini ? " a "+fmtData(per.fim) : ""}${per.dias?` · ${per.dias} dia${per.dias>1?"s":""}`:""}` : "";
+  const orc = num(S.config.orcamento);
+  let h = `<div class="relCab"><h2>${esc(nomeViagem())}</h2>
+    <p>${esc([quando, S.config.veiculo, pes+" pessoa"+(pes>1?"s":"")].filter(Boolean).join(" · "))}</p>
+    <div class="tot">${brl(t.total)}</div><p>gasto total da viagem${orc?` · orçamento ${brl(orc)} (${t.total<=orc?"sobrou "+brl(orc-t.total):"passou "+brl(t.total-orc)})`:""}</p></div>`;
+  const st = [
+    ["Quilômetros", t.km>0 ? n1(t.km)+" km" : "—"], ["Custo por km", t.km>0 ? brl(t.total/t.km) : "—"],
+    ["Consumo real", t.cons ? n1(t.cons)+" km/l" : "—"], ["Preço médio do litro", t.pm ? brl(t.pm) : "—"],
+    ["Por pessoa", brl(t.total/pes)], ["Por dia", per.dias ? brl(t.total/per.dias) : "—"]
+  ];
+  h += card("Resumo", `<div class="relBar"><i style="width:${pct(t.fuel)}%;background:var(--sea)"></i><i style="width:${pct(t.hosp)}%;background:var(--coral)"></i><i style="width:${pct(t.out)}%;background:var(--leaf)"></i></div>
+    <div class="legend" style="margin-bottom:12px"><span><i style="background:var(--sea)"></i>Combustível ${brl(t.fuel)}</span><span><i style="background:var(--coral)"></i>Hospedagem ${brl(t.hosp)}</span><span><i style="background:var(--leaf)"></i>Outros ${brl(t.out)}</span></div>
+    <div class="stats">${st.map(([k,v])=>`<div class="stat"><span class="label">${k}</span><b>${v}</b></div>`).join("")}</div>`);
+  h += card(`⛽ Combustível · ${brl(t.fuel)}`, ab.length ? `<table class="relTab"><thead><tr><th>Dia</th><th>Onde</th><th class="n">Litros</th><th class="n">R$/l</th><th class="n">Pago</th></tr></thead><tbody>${
+    ab.map(a=>`<tr><td>${fmtData(a.data?.slice(0,10))}</td><td>${esc(a.posto||"Posto")}<br><span class="muted">${esc(a.cidade||"")}${num(a.odo)?" · "+esc(a.odo)+" km":""}</span></td><td class="n">${n1(a.litros)}</td><td class="n">${brl(a.preco)}</td><td class="n">${brl(a.total)}</td></tr>`).join("")
+    }</tbody><tfoot><tr><td colspan="2">${ab.length} abastecimento${ab.length>1?"s":""}</td><td class="n">${n1(t.litros)}</td><td class="n">${t.pm?brl(t.pm):""}</td><td class="n">${brl(t.fuel)}</td></tr></tfoot></table>` : vazio("Nenhum abastecimento lançado."));
+  h += card(`🛏️ Hospedagem · ${brl(t.hosp)}`, hs.length ? `<table class="relTab"><thead><tr><th>Entrada</th><th>Onde</th><th class="n">Noites</th><th class="n">Valor</th></tr></thead><tbody>${
+    hs.map(x=>{ const nn=noites(x.checkin,x.checkout); return `<tr><td>${fmtData(x.checkin)}</td><td>${esc(x.nome)}<br><span class="muted">${esc([x.cidade,x.plat].filter(Boolean).join(" · "))}${nn?" · "+brl(num(x.valor)/nn)+"/noite":""}</span></td><td class="n">${nn}</td><td class="n">${brl(x.valor)}</td></tr>`; }).join("")
+    }</tbody><tfoot><tr><td colspan="2">Total</td><td class="n">${t.noites}</td><td class="n">${brl(t.hosp)}</td></tr></tfoot></table>` : vazio("Nenhuma hospedagem lançada."));
+  const cats = {}; os.forEach(o=>{ cats[o.cat||"Outros"]=(cats[o.cat||"Outros"]||0)+num(o.valor); });
+  h += card(`🧾 Outros gastos · ${brl(t.out)}`, os.length ? `<div class="row" style="margin-bottom:8px">${Object.entries(cats).sort((a,b)=>b[1]-a[1]).map(([c,v])=>`<span class="chip">${esc(c)}: ${brl(v)}</span>`).join("")}</div>
+    <table class="relTab"><tbody>${os.map(o=>`<tr><td>${fmtData(o.data?.slice(0,10))}</td><td>${esc(o.desc||o.cat)}<br><span class="muted">${esc([o.cat!==o.desc?o.cat:"",o.cidade].filter(Boolean).join(" · "))}</span></td><td class="n">${brl(o.valor)}</td></tr>`).join("")}</tbody></table>` : vazio("Nenhum outro gasto lançado."));
+  // por dia
+  const dia = {};
+  ab.forEach(a=>{ const d=(a.data||"").slice(0,10); if(d){ dia[d]=dia[d]||{f:0,h:0,o:0}; dia[d].f+=num(a.total); } });
+  os.forEach(o=>{ const d=(o.data||"").slice(0,10); if(d){ dia[d]=dia[d]||{f:0,h:0,o:0}; dia[d].o+=num(o.valor); } });
+  hs.forEach(x=>{ const nn=noites(x.checkin,x.checkout)||1; for(let i=0;i<nn;i++){ if(!x.checkin) break; const d=addDias(x.checkin,i); dia[d]=dia[d]||{f:0,h:0,o:0}; dia[d].h+=num(x.valor)/nn; } });
+  const dias = Object.entries(dia).sort((a,b)=>a[0].localeCompare(b[0]));
+  if(dias.length) h += card("📅 Gastos por dia", `<table class="relTab"><thead><tr><th>Dia</th><th class="n">Comb.</th><th class="n">Hosp.</th><th class="n">Outros</th><th class="n">Total</th></tr></thead><tbody>${
+    dias.map(([d,v])=>`<tr><td>${fmtData(d)}</td><td class="n">${v.f?brl(v.f):"—"}</td><td class="n">${v.h?brl(v.h):"—"}</td><td class="n">${v.o?brl(v.o):"—"}</td><td class="n"><b>${brl(v.f+v.h+v.o)}</b></td></tr>`).join("")}</tbody></table>`);
+  const grp = {};
+  todosLancamentos().forEach(x=>{ const c=x.cidade||"Sem cidade"; grp[c]=(grp[c]||0)+num(x._t==="abast"?x.total:x.valor); });
+  const cs = Object.entries(grp).sort((a,b)=>b[1]-a[1]);
+  if(cs.length) h += card("📍 Gastos por cidade", `<table class="relTab"><tbody>${cs.map(([c,v])=>`<tr><td>${esc(c)}</td><td class="n">${brl(v)}</td></tr>`).join("")}</tbody></table>`);
+  if(S.roteiro.length) h += card("🗺️ Roteiro", `<p style="margin:0">${S.roteiro.map((p,i)=>`<b>${i+1}.</b> ${esc(p.nome)}${num(p.noites)?` (${num(p.noites)} noite${num(p.noites)>1?"s":""})`:""}`).join(" → ")}</p>`);
+  h += `<p class="note" style="text-align:center">Relatório feito pelo Minha Rota em ${new Date().toLocaleDateString("pt-BR")}.</p>`;
+  $("#relConteudo").innerHTML = h;
+  $("#dRel").showModal(); $("#dRel").scrollTop = 0;
+}
+function textoRelatorio(){
+  const t = totais(), per = periodoViagem();
+  const ln = [`*${nomeViagem()}*`];
+  if(per.ini) ln.push(`${fmtData(per.ini)}${per.fim&&per.fim!==per.ini?" a "+fmtData(per.fim):""}${per.dias?` (${per.dias} dias)`:""}`);
+  if(t.km>0) ln.push(`Distância: ${n1(t.km)} km`);
+  ln.push(`Combustível: ${brl(t.fuel)} · ${n1(t.litros)} litros${t.pm?" · média "+brl(t.pm)+"/l":""}`);
+  ln.push(`Hospedagem: ${brl(t.hosp)} · ${t.noites} noites`);
+  ln.push(`Outros: ${brl(t.out)}`);
+  ln.push(`*TOTAL: ${brl(t.total)}*`);
+  if(t.km>0) ln.push(`Custo por km: ${brl(t.total/t.km)}`);
+  if(t.cons) ln.push(`Consumo real: ${n1(t.cons)} km/l`);
+  const pes = num(S.config.pessoas); if(pes>1) ln.push(`Por pessoa: ${brl(t.total/pes)}`);
+  return ln.join("\n");
+}
+document.addEventListener("click", e => { if(e.target.closest("[data-relatorio]")) abrirRelatorio(); });
+$("#relFechar").onclick = () => $("#dRel").close();
+$("#relPdf").onclick = () => { toast("Escolha “Salvar como PDF”"); $("#dRel").scrollTop=0; setTimeout(()=>window.print(), 300); };
+$("#relZap").onclick = async () => {
+  const txt = textoRelatorio();
+  if(navigator.share){ try{ await navigator.share({text:txt}); return; }catch(_){ return; } }
+  window.open("https://wa.me/?text="+encodeURIComponent(txt), "_blank");
 };
 
 /* ---------- Ajustes ---------- */

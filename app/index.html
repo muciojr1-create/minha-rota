@@ -283,6 +283,7 @@ dialog.rel{max-width:720px;width:100%;height:100%;max-height:100%;margin:0 auto;
       </div>
       <p class="note" id="cPrecoNota" style="margin:6px 0 0"></p>
       <div class="calcRes" id="cRes"></div>
+      <details class="note" style="margin-top:10px" id="cTabUF"><summary>Ver o preço da gasolina em cada estado</summary><div id="cTabUFlista" style="margin-top:8px"></div></details>
     </div>
 
     <div class="card">
@@ -713,7 +714,15 @@ function renderInicio(){
 }
 const PRECO_MEDIO_BR = 6.47; // média nacional da gasolina comum (ANP, semana 29/11 a 05/12/2026)
 // médias por estado da mesma semana (ANP/Gasoradar); estado fora da lista usa a média do Brasil
-const PRECO_UF = {DF:6.40, GO:6.46, BA:6.50, PE:6.61, MG:6.37, AL:6.49, SP:6.39, RN:6.19, RR:7.57};
+const PRECO_UF = {DF:6.40, GO:6.46, BA:6.50, PE:6.61, MG:6.37, AL:6.49, SP:6.39, RN:6.19, RR:7.57, RS:6.21};
+// preço de cada estado: o que você pagou lá (viagem atual e viagens guardadas, últimos 60 dias) > média ANP > média do Brasil
+function precoDoEstado(uf){
+  const limite = new Date(Date.now()-60*864e5).toISOString().slice(0,10);
+  const meus = [...S.abast, ...(S.viagens||[]).flatMap(v=>v.abast||[])].filter(a=>a.uf===uf && num(a.preco)>0 && (a.data||"")>=limite && /gasolina/i.test(a.comb||"gasolina"));
+  if(meus.length){ const l = meus.reduce((s,a)=>s+num(a.litros),0); const v = meus.reduce((s,a)=>s+num(a.total),0); return {preco: l>0 ? v/l : num(meus[0].preco), fonte:`você pagou · ${meus.length} abastecimento${meus.length>1?"s":""}`}; }
+  if(PRECO_UF[uf]) return {preco:PRECO_UF[uf], fonte:"média ANP"};
+  return {preco:PRECO_MEDIO_BR, fonte:"média do Brasil"};
+}
 const NOME_UF = {AC:"Acre",AL:"Alagoas",AP:"Amapá",AM:"Amazonas",BA:"Bahia",CE:"Ceará",DF:"Distrito Federal",ES:"Espírito Santo",GO:"Goiás",MA:"Maranhão",MT:"Mato Grosso",MS:"Mato Grosso do Sul",MG:"Minas Gerais",PA:"Pará",PB:"Paraíba",PR:"Paraná",PE:"Pernambuco",PI:"Piauí",RJ:"Rio de Janeiro",RN:"Rio Grande do Norte",RS:"Rio Grande do Sul",RO:"Rondônia",RR:"Roraima",SC:"Santa Catarina",SP:"São Paulo",SE:"Sergipe",TO:"Tocantins"};
 const espera = ms => new Promise(r=>setTimeout(r,ms));
 async function ufDoPonto(lat,lng){
@@ -732,7 +741,7 @@ async function precoNoCaminho(geo, kmTotal){
     if(i<amostras.length-1) await espera(1100);
   }
   const tot = Object.values(porUF).reduce((a,b)=>a+b,0); if(!tot) return null;
-  const lista = Object.entries(porUF).map(([uf,n])=>({uf, km:kmTotal*n/tot, preco:PRECO_UF[uf]||PRECO_MEDIO_BR, temDado:!!PRECO_UF[uf]}));
+  const lista = Object.entries(porUF).map(([uf,n])=>({uf, km:kmTotal*n/tot, ...precoDoEstado(uf)}));
   const media = lista.reduce((s,x)=>s+x.preco*x.km,0)/kmTotal;
   return {media, lista};
 }
@@ -744,6 +753,11 @@ function calcTrecho(){
     <div class="calcLinha"><span>⛽ <b>${tanques<0.95 ? Math.round(tanques*100)+"% do tanque" : n1(tanques)+" tanque"+(tanques>=1.95?"s":"")}</b></span><span>${n1(l)} litros</span></div>
     <p class="note" style="margin:6px 0 0">${n1(km)} km · tanque de ${n1(tq)} l (cerca de ${n1(tq*c)} km por tanque)${paradas ? ` · saindo de tanque cheio, abasteça <b>${paradas} ${paradas>1?"vezes":"vez"}</b> no caminho` : ""}.${p>0?` Encher o tanque custa cerca de ${brl(tq*p)}.`:""}</p>`;
 }
+$("#cTabUF").addEventListener("toggle", () => {
+  if(!$("#cTabUF").open) return;
+  const L_ = Object.keys(NOME_UF).map(uf=>({uf, ...precoDoEstado(uf)})).sort((a,b)=>NOME_UF[a.uf].localeCompare(NOME_UF[b.uf]));
+  $("#cTabUFlista").innerHTML = `<table class="relTab"><tbody>${L_.map(x=>`<tr><td>${esc(NOME_UF[x.uf])}</td><td class="n"><b>${brl(x.preco)}</b></td><td class="muted" style="font-size:11.5px">${esc(x.fonte)}</td></tr>`).join("")}</tbody></table>`;
+});
 $("#cBuscar").onclick = async () => {
   const de=$("#cDe").value.trim(), para=$("#cPara").value.trim();
   if(!para){ toast("Escreva para onde vai"); return; }
@@ -760,7 +774,7 @@ $("#cBuscar").onclick = async () => {
     const pc = await precoNoCaminho(geo, km);
     if(pc){
       $("#cPreco").value = pc.media.toFixed(2);
-      $("#cPrecoNota").innerHTML = `<b>Preço médio da gasolina no caminho: ${brl(pc.media)}</b><br>` + pc.lista.map(x=>`${esc(NOME_UF[x.uf]||x.uf)}: ${brl(x.preco)}${x.temDado?"":" (média do Brasil)"} · ${n1(Math.round(x.km))} km`).join("<br>") + `<br><span class="muted">Médias dos postos pesquisados pela ANP (semana de 29/11 a 05/12/2026).</span>`;
+      $("#cPrecoNota").innerHTML = `<b>Preço médio da gasolina no caminho: ${brl(pc.media)}</b><br>` + pc.lista.map(x=>`${esc(NOME_UF[x.uf]||x.uf)}: ${brl(x.preco)} <span class="muted">(${x.fonte})</span> · ${n1(Math.round(x.km))} km`).join("<br>") + `<br><span class="muted">Média ANP = postos pesquisados pelo governo (semana de 29/11 a 05/12/2026). Quando você abastece num estado, o app passa a usar o preço que você pagou lá.</span>`;
       calcTrecho();
     } else $("#cPrecoNota").textContent = "Não consegui ver os estados do caminho agora. Usei o preço que está no campo.";
   } finally { btn.disabled=false; btn.textContent="📍 Calcular distância"; }
@@ -819,7 +833,7 @@ async function pegarLocForm(el, cidadeInput, postoInput){
   $(el).textContent = "Pegando localização…";
   try{
     const h = await localizar(true);
-    formLoc = {lat:h.lat, lng:h.lng, cidade:h.cidade};
+    formLoc = {lat:h.lat, lng:h.lng, cidade:h.cidade, uf:h.uf||""};
     setLoc(el, formLoc);
     if(cidadeInput && !$(cidadeInput).value) $(cidadeInput).value = h.cidade||"";
     if(postoInput && !$(postoInput).value){
@@ -888,7 +902,7 @@ $("#fAbast").addEventListener("submit", e => {
   if(!preco && total && litros) preco = +(total/litros).toFixed(3);
   if(!total || !litros){ e.preventDefault(); toast("Coloque o valor pago e os litros."); return; }
   const old = editId ? S.abast.find(x=>x.id===editId) : {};
-  upsert("abast", {...old, id:editId||uid(), posto:$("#aPosto").value.trim(), comb:$("#aComb").value, data:$("#aData").value, preco, litros:+litros.toFixed(2), total:+total.toFixed(2), odo:$("#aOdo").value, kmParcial:num($("#aKmP").value)||"", cidade:$("#aCidade").value.trim(), cheio:$("#aCheio").checked, lat:formLoc?.lat??old?.lat??null, lng:formLoc?.lng??old?.lng??null});
+  upsert("abast", {...old, id:editId||uid(), posto:$("#aPosto").value.trim(), comb:$("#aComb").value, data:$("#aData").value, preco, litros:+litros.toFixed(2), total:+total.toFixed(2), odo:$("#aOdo").value, kmParcial:num($("#aKmP").value)||"", cidade:$("#aCidade").value.trim(), cheio:$("#aCheio").checked, uf:formLoc?.uf||old?.uf||"", lat:formLoc?.lat??old?.lat??null, lng:formLoc?.lng??old?.lng??null});
   save(); toast("Abastecimento salvo");
 });
 $("#fHosp").addEventListener("submit", () => {

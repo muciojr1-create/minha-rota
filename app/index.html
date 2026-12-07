@@ -180,6 +180,9 @@ header.top h1{color:color-mix(in srgb,var(--tint) 70%,var(--ink))}
 .item:active{background:color-mix(in srgb,var(--tint) 8%,transparent)}
 .fotoH{width:56px;height:56px;border-radius:10px;object-fit:cover;flex:none;background:var(--surface2)}
 .btn.fotos{background:color-mix(in srgb,var(--coral) 14%,var(--surface));border-color:color-mix(in srgb,var(--coral) 40%,var(--line));color:color-mix(in srgb,var(--coral) 75%,var(--ink))}
+.calcRes{margin-top:12px;background:color-mix(in srgb,var(--sea) 9%,var(--surface));border:1px solid color-mix(in srgb,var(--sea) 25%,var(--line));border-radius:12px;padding:12px 14px}
+.calcBig{font-size:30px;font-weight:800;letter-spacing:-.02em;color:color-mix(in srgb,var(--sea) 80%,var(--ink))}
+.calcLinha{display:flex;justify-content:space-between;gap:10px;font-size:15px}
 .relBtn{background:color-mix(in srgb,var(--sun) 18%,var(--surface));border-color:color-mix(in srgb,var(--sun) 50%,var(--line))}
 dialog.rel{max-width:720px;width:100%;height:100%;max-height:100%;margin:0 auto;border-radius:0;background:var(--bg)}
 .relTopo .row{flex-wrap:nowrap;gap:6px}
@@ -266,13 +269,20 @@ dialog.rel{max-width:720px;width:100%;height:100%;max-height:100%;margin:0 auto;
     <p class="note" style="margin:-4px 2px 0">O app não grava o GPS o tempo todo. Ele liga os lugares onde você abasteceu, dormiu e gastou, e mostra o caminho de um ponto a outro no Google Maps.</p>
 
     <div class="card">
-      <h2>Quanto vai custar o próximo trecho?</h2>
-      <div class="grid3">
-        <div class="field"><label for="cKm">Distância (km)</label><input id="cKm" type="number" inputmode="decimal" placeholder="ex.: 120"></div>
+      <h2>Quanto vai custar o trecho?</h2>
+      <p class="note" style="margin-top:0">Escreva as cidades e o app acha a distância sozinho. Ou coloque os km direto.</p>
+      <div class="grid2">
+        <div class="field"><label for="cDe">Saindo de</label><input id="cDe" placeholder="ex.: Brasília"></div>
+        <div class="field"><label for="cPara">Indo para</label><input id="cPara" placeholder="ex.: Barreiras, BA"></div>
+      </div>
+      <button class="btn block" type="button" id="cBuscar" style="margin-top:8px">📍 Calcular distância</button>
+      <div class="grid3" style="margin-top:10px">
+        <div class="field"><label for="cKm">Distância (km)</label><input id="cKm" type="number" inputmode="decimal" placeholder="ex.: 400"></div>
         <div class="field"><label for="cCons">Km por litro</label><input id="cCons" type="number" inputmode="decimal" step="0.1"></div>
         <div class="field"><label for="cPreco">R$ / litro</label><input id="cPreco" type="number" inputmode="decimal" step="0.01"></div>
       </div>
-      <p class="num" id="cRes" style="margin:10px 0 0;font-weight:700"></p>
+      <p class="note" id="cPrecoNota" style="margin:6px 0 0"></p>
+      <div class="calcRes" id="cRes"></div>
     </div>
 
     <div class="card">
@@ -691,17 +701,39 @@ function renderInicio(){
   $("#orcBox").hidden = !(orc>0);
   if(orc>0){ const p = t.total/orc; $("#orcTxt").textContent = `${brl(t.total)} de ${brl(orc)}`; const b=$("#orcBar"); b.style.width=Math.min(100,p*100)+"%"; b.style.background = p>1 ? "var(--coral)" : p>.85 ? "var(--sun)" : "var(--sea)"; }
   if(!$("#cCons").value) $("#cCons").value = t.cons ? t.cons.toFixed(1) : S.config.consumo;
-  if(!$("#cPreco").value){ const up=ultimoPreco(); if(up) $("#cPreco").value = up.toFixed(2); }
+  if(!$("#cPreco").value){ const up=ultimoPreco(), pr=num(S.config.precoRef);
+    $("#cPreco").value = (up||pr||PRECO_MEDIO_BR).toFixed(2);
+    $("#cPrecoNota").textContent = up ? "Preço do litro: o último que você pagou." : pr ? "Preço do litro: o que você colocou em Ajustes." : `Preço do litro: média do Brasil em dez/2026 (cerca de ${brl(PRECO_MEDIO_BR)}). Pode mudar.`; }
+  if(!$("#cDe").value && S.roteiro.length) $("#cDe").value = S.roteiro[S.roteiro.length-1].nome;
   calcTrecho();
   const all = todosLancamentos().slice(0,5);
   $("#ultimos").innerHTML = all.length ? all.map(itemHTML).join("") : `<div class="empty"><b>Nenhum gasto ainda</b>Toque em “Abasteci” no primeiro posto da viagem.</div>`;
   const ini = S.config.ini, fim = S.config.fim;
   $("#subTitle").textContent = S.config.veiculo ? S.config.veiculo + (ini ? " · "+fmtData(ini)+(fim?" a "+fmtData(fim):"") : "") : "Diário de estrada";
 }
+const PRECO_MEDIO_BR = 6.50; // média nacional da gasolina comum (ANP), dez/2026
 function calcTrecho(){
-  const km=num($("#cKm").value), c=num($("#cCons").value), p=num($("#cPreco").value);
-  $("#cRes").textContent = km>0 && c>0 ? `${n1(km/c)} litros` + (p>0 ? ` · ${brl(km/c*p)}` : "") : "Digite a distância para estimar litros e custo.";
+  const km=num($("#cKm").value), c=num($("#cCons").value), p=num($("#cPreco").value), tq=num(S.config.tanque)||50;
+  if(!(km>0 && c>0)){ $("#cRes").innerHTML = `<p class="note" style="margin:0">Coloque as cidades ou os km para ver quantos tanques e quanto vai custar.${p>0?` Encher o tanque (${n1(tq)} l) custa cerca de <b>${brl(tq*p)}</b>.`:""}</p>`; return; }
+  const l = km/c, tanques = l/tq, paradas = Math.max(0, Math.ceil(tanques - 0.15) - 1);
+  $("#cRes").innerHTML = `<div class="calcBig">${p>0 ? brl(l*p) : "—"}</div>
+    <div class="calcLinha"><span>⛽ <b>${tanques<0.95 ? Math.round(tanques*100)+"% do tanque" : n1(tanques)+" tanque"+(tanques>=1.95?"s":"")}</b></span><span>${n1(l)} litros</span></div>
+    <p class="note" style="margin:6px 0 0">${n1(km)} km · tanque de ${n1(tq)} l (cerca de ${n1(tq*c)} km por tanque)${paradas ? ` · saindo de tanque cheio, abasteça <b>${paradas} ${paradas>1?"vezes":"vez"}</b> no caminho` : ""}.${p>0?` Encher o tanque custa cerca de ${brl(tq*p)}.`:""}</p>`;
 }
+$("#cBuscar").onclick = async () => {
+  const de=$("#cDe").value.trim(), para=$("#cPara").value.trim();
+  if(!para){ toast("Escreva para onde vai"); return; }
+  const btn=$("#cBuscar"); btn.disabled=true; btn.textContent="Procurando…";
+  try{
+    const a = de ? await geocodificar(de,false) : (here ? {lat:here.lat,lng:here.lng} : null);
+    const b = await geocodificar(para,false);
+    if(!a || !b){ toast(!a ? "Escreva de onde sai" : "Não achei essa cidade"); return; }
+    let km;
+    try{ const r = await tfetch(`https://router.project-osrm.org/route/v1/driving/${a.lng},${a.lat};${b.lng},${b.lat}?overview=false`,{},20000); const j = await r.json(); km = j.routes[0].distance/1000; }
+    catch(e){ km = haversine([a.lat,a.lng],[b.lat,b.lng])*1.3; toast("Distância aproximada"); }
+    $("#cKm").value = Math.round(km); calcTrecho();
+  } finally { btn.disabled=false; btn.textContent="📍 Calcular distância"; }
+};
 ["#cKm","#cCons","#cPreco"].forEach(s => $(s).addEventListener("input", calcTrecho));
 
 function todosLancamentos(){
@@ -1008,9 +1040,9 @@ function rotaValida(){
   return Lg.every((l,i)=>l.de===R[i].id && l.para===R[i+1].id);
 }
 function simplificar(pts, kmMin){ const o=[pts[0]]; for(const p of pts){ if(haversine(o[o.length-1],p)>=kmMin) o.push(p); } const last=pts[pts.length-1]; if(o[o.length-1]!==last) o.push(last); return o; }
-async function geocodificar(q){
+async function geocodificar(q, soPE=true){
   const base = "https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=br&accept-language=pt-BR&q=";
-  const tentativas = /,/.test(q) ? [q] : [q+", Pernambuco", q];
+  const tentativas = /,/.test(q) || !soPE ? [q] : [q+", Pernambuco", q];
   for(const t of tentativas){
     try{ const r = await tfetch(base+encodeURIComponent(t),{},15000); const j = await r.json();
       if(j[0]) return {nome:j[0].name || q, lat:+(+j[0].lat).toFixed(5), lng:+(+j[0].lon).toFixed(5), desc:j[0].display_name}; }catch(e){}

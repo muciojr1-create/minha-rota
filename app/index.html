@@ -703,7 +703,7 @@ function renderInicio(){
   if(!$("#cCons").value) $("#cCons").value = t.cons ? t.cons.toFixed(1) : S.config.consumo;
   if(!$("#cPreco").value){ const up=ultimoPreco(), pr=num(S.config.precoRef);
     $("#cPreco").value = (up||pr||PRECO_MEDIO_BR).toFixed(2);
-    $("#cPrecoNota").textContent = up ? "Preço do litro: o último que você pagou." : pr ? "Preço do litro: o que você colocou em Ajustes." : `Preço do litro: média do Brasil em dez/2026 (cerca de ${brl(PRECO_MEDIO_BR)}). Pode mudar.`; }
+    $("#cPrecoNota").textContent = up ? "Preço do litro: o último que você pagou." : pr ? "Preço do litro: o que você colocou em Ajustes." : `Preço do litro: média do Brasil em dez/2026 (${brl(PRECO_MEDIO_BR)}). Ao calcular pelas cidades, o app usa a média dos estados do caminho.`; }
   if(!$("#cDe").value && S.roteiro.length) $("#cDe").value = S.roteiro[S.roteiro.length-1].nome;
   calcTrecho();
   const all = todosLancamentos().slice(0,5);
@@ -711,7 +711,31 @@ function renderInicio(){
   const ini = S.config.ini, fim = S.config.fim;
   $("#subTitle").textContent = S.config.veiculo ? S.config.veiculo + (ini ? " · "+fmtData(ini)+(fim?" a "+fmtData(fim):"") : "") : "Diário de estrada";
 }
-const PRECO_MEDIO_BR = 6.50; // média nacional da gasolina comum (ANP), dez/2026
+const PRECO_MEDIO_BR = 6.47; // média nacional da gasolina comum (ANP, semana 29/11 a 05/12/2026)
+// médias por estado da mesma semana (ANP/Gasoradar); estado fora da lista usa a média do Brasil
+const PRECO_UF = {DF:6.40, GO:6.46, BA:6.50, PE:6.61, MG:6.37, AL:6.49, SP:6.39, RN:6.19, RR:7.57};
+const NOME_UF = {AC:"Acre",AL:"Alagoas",AP:"Amapá",AM:"Amazonas",BA:"Bahia",CE:"Ceará",DF:"Distrito Federal",ES:"Espírito Santo",GO:"Goiás",MA:"Maranhão",MT:"Mato Grosso",MS:"Mato Grosso do Sul",MG:"Minas Gerais",PA:"Pará",PB:"Paraíba",PR:"Paraná",PE:"Pernambuco",PI:"Piauí",RJ:"Rio de Janeiro",RN:"Rio Grande do Norte",RS:"Rio Grande do Sul",RO:"Rondônia",RR:"Roraima",SC:"Santa Catarina",SP:"São Paulo",SE:"Sergipe",TO:"Tocantins"};
+const espera = ms => new Promise(r=>setTimeout(r,ms));
+async function ufDoPonto(lat,lng){
+  try{ const r = await tfetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=5&accept-language=pt-BR&lat=${lat}&lon=${lng}`,{},12000); const j = await r.json();
+    const c = j.address?.["ISO3166-2-lvl4"]; return c && c.startsWith("BR-") ? c.slice(3) : null; }catch(e){ return null; }
+}
+// divide o caminho em pedaços, vê o estado de cada um e faz a média do preço pesando pelos km
+async function precoNoCaminho(geo, kmTotal){
+  const passo = Math.max(60, kmTotal/12); const amostras = []; let acc = 0;
+  for(let i=1;i<geo.length;i++){ const d = haversine(geo[i-1],geo[i]); acc += d; if(acc>=passo){ amostras.push(geo[i]); acc=0; } }
+  if(!amostras.length) amostras.push(geo[Math.floor(geo.length/2)]);
+  const porUF = {}; let ultimo = null;
+  for(let i=0;i<amostras.length;i++){
+    $("#cPrecoNota").textContent = `Vendo os estados do caminho… ${i+1} de ${amostras.length}`;
+    const uf = (await ufDoPonto(amostras[i][0], amostras[i][1])) || ultimo; if(uf){ porUF[uf]=(porUF[uf]||0)+1; ultimo=uf; }
+    if(i<amostras.length-1) await espera(1100);
+  }
+  const tot = Object.values(porUF).reduce((a,b)=>a+b,0); if(!tot) return null;
+  const lista = Object.entries(porUF).map(([uf,n])=>({uf, km:kmTotal*n/tot, preco:PRECO_UF[uf]||PRECO_MEDIO_BR, temDado:!!PRECO_UF[uf]}));
+  const media = lista.reduce((s,x)=>s+x.preco*x.km,0)/kmTotal;
+  return {media, lista};
+}
 function calcTrecho(){
   const km=num($("#cKm").value), c=num($("#cCons").value), p=num($("#cPreco").value), tq=num(S.config.tanque)||50;
   if(!(km>0 && c>0)){ $("#cRes").innerHTML = `<p class="note" style="margin:0">Coloque as cidades ou os km para ver quantos tanques e quanto vai custar.${p>0?` Encher o tanque (${n1(tq)} l) custa cerca de <b>${brl(tq*p)}</b>.`:""}</p>`; return; }
@@ -728,10 +752,17 @@ $("#cBuscar").onclick = async () => {
     const a = de ? await geocodificar(de,false) : (here ? {lat:here.lat,lng:here.lng} : null);
     const b = await geocodificar(para,false);
     if(!a || !b){ toast(!a ? "Escreva de onde sai" : "Não achei essa cidade"); return; }
-    let km;
-    try{ const r = await tfetch(`https://router.project-osrm.org/route/v1/driving/${a.lng},${a.lat};${b.lng},${b.lat}?overview=false`,{},20000); const j = await r.json(); km = j.routes[0].distance/1000; }
-    catch(e){ km = haversine([a.lat,a.lng],[b.lat,b.lng])*1.3; toast("Distância aproximada"); }
+    let km, geo;
+    try{ const r = await tfetch(`https://router.project-osrm.org/route/v1/driving/${a.lng},${a.lat};${b.lng},${b.lat}?overview=simplified&geometries=geojson`,{},20000); const j = await r.json(); km = j.routes[0].distance/1000; geo = j.routes[0].geometry.coordinates.map(c=>[c[1],c[0]]); }
+    catch(e){ km = haversine([a.lat,a.lng],[b.lat,b.lng])*1.3; geo = [[a.lat,a.lng],[b.lat,b.lng]]; toast("Distância aproximada"); }
     $("#cKm").value = Math.round(km); calcTrecho();
+    btn.textContent = "Vendo o preço da gasolina…";
+    const pc = await precoNoCaminho(geo, km);
+    if(pc){
+      $("#cPreco").value = pc.media.toFixed(2);
+      $("#cPrecoNota").innerHTML = `<b>Preço médio da gasolina no caminho: ${brl(pc.media)}</b><br>` + pc.lista.map(x=>`${esc(NOME_UF[x.uf]||x.uf)}: ${brl(x.preco)}${x.temDado?"":" (média do Brasil)"} · ${n1(Math.round(x.km))} km`).join("<br>") + `<br><span class="muted">Médias dos postos pesquisados pela ANP (semana de 29/11 a 05/12/2026).</span>`;
+      calcTrecho();
+    } else $("#cPrecoNota").textContent = "Não consegui ver os estados do caminho agora. Usei o preço que está no campo.";
   } finally { btn.disabled=false; btn.textContent="📍 Calcular distância"; }
 };
 ["#cKm","#cCons","#cPreco"].forEach(s => $(s).addEventListener("input", calcTrecho));

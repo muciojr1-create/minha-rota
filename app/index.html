@@ -183,6 +183,7 @@ header.top h1{color:color-mix(in srgb,var(--tint) 70%,var(--ink))}
 .calcRes{margin-top:12px;background:color-mix(in srgb,var(--sea) 9%,var(--surface));border:1px solid color-mix(in srgb,var(--sea) 25%,var(--line));border-radius:12px;padding:12px 14px}
 .calcBig{font-size:30px;font-weight:800;letter-spacing:-.02em;color:color-mix(in srgb,var(--sea) 80%,var(--ink))}
 .calcLinha{display:flex;justify-content:space-between;gap:10px;font-size:15px}
+.ufPreco{width:84px;text-align:right;border:1px solid var(--line);background:var(--surface2);border-radius:8px;padding:6px 8px;min-height:36px}
 .relBtn{background:color-mix(in srgb,var(--sun) 18%,var(--surface));border-color:color-mix(in srgb,var(--sun) 50%,var(--line))}
 dialog.rel{max-width:720px;width:100%;height:100%;max-height:100%;margin:0 auto;border-radius:0;background:var(--bg)}
 .relTopo .row{flex-wrap:nowrap;gap:6px}
@@ -281,6 +282,7 @@ dialog.rel{max-width:720px;width:100%;height:100%;max-height:100%;margin:0 auto;
         <div class="field"><label for="cCons">Km por litro</label><input id="cCons" type="number" inputmode="decimal" step="0.1"></div>
         <div class="field"><label for="cPreco">R$ / litro</label><input id="cPreco" type="number" inputmode="decimal" step="0.01"></div>
       </div>
+      <button class="btn primary block" type="button" id="cRecalc" style="margin-top:8px">🔄 Recalcular</button>
       <p class="note" id="cPrecoNota" style="margin:6px 0 0"></p>
       <div class="calcRes" id="cRes"></div>
       <details class="note" style="margin-top:10px" id="cTabUF"><summary>Ver o preço da gasolina em cada estado</summary><div id="cTabUFlista" style="margin-top:8px"></div></details>
@@ -717,6 +719,7 @@ const PRECO_MEDIO_BR = 6.47; // média nacional da gasolina comum (ANP, semana 2
 const PRECO_UF = {DF:6.40, GO:6.46, BA:6.50, PE:6.61, MG:6.37, AL:6.49, SP:6.39, RN:6.19, RR:7.57, RS:6.21};
 // preço de cada estado: o que você pagou lá (viagem atual e viagens guardadas, últimos 60 dias) > média ANP > média do Brasil
 function precoDoEstado(uf){
+  const meu = num((S.config.precoUFuser||{})[uf]); if(meu>0) return {preco:meu, fonte:"você colocou"};
   const limite = new Date(Date.now()-60*864e5).toISOString().slice(0,10);
   const meus = [...S.abast, ...(S.viagens||[]).flatMap(v=>v.abast||[])].filter(a=>a.uf===uf && num(a.preco)>0 && (a.data||"")>=limite && /gasolina/i.test(a.comb||"gasolina"));
   if(meus.length){ const l = meus.reduce((s,a)=>s+num(a.litros),0); const v = meus.reduce((s,a)=>s+num(a.total),0); return {preco: l>0 ? v/l : num(meus[0].preco), fonte:`você pagou · ${meus.length} abastecimento${meus.length>1?"s":""}`}; }
@@ -741,9 +744,18 @@ async function precoNoCaminho(geo, kmTotal){
     if(i<amostras.length-1) await espera(1100);
   }
   const tot = Object.values(porUF).reduce((a,b)=>a+b,0); if(!tot) return null;
+  ultimoCaminho = {porUF, tot, kmTotal};
+  return mediaCaminho();
+}
+let ultimoCaminho = null;
+function mediaCaminho(){
+  if(!ultimoCaminho) return null; const {porUF, tot, kmTotal} = ultimoCaminho;
   const lista = Object.entries(porUF).map(([uf,n])=>({uf, km:kmTotal*n/tot, ...precoDoEstado(uf)}));
-  const media = lista.reduce((s,x)=>s+x.preco*x.km,0)/kmTotal;
-  return {media, lista};
+  return {media: lista.reduce((s,x)=>s+x.preco*x.km,0)/kmTotal, lista};
+}
+function mostrarPrecoCaminho(pc){
+  $("#cPreco").value = pc.media.toFixed(2);
+  $("#cPrecoNota").innerHTML = `<b>Preço médio da gasolina no caminho: ${brl(pc.media)}</b><br>` + pc.lista.map(x=>`${esc(NOME_UF[x.uf]||x.uf)}: ${brl(x.preco)} <span class="muted">(${x.fonte})</span> · ${n1(Math.round(x.km))} km`).join("<br>") + `<br><span class="muted">Média ANP = postos pesquisados pelo governo (semana de 29/11 a 05/12/2026). Viu outro preço? Mude em “Ver o preço da gasolina em cada estado”.</span>`;
 }
 function calcTrecho(){
   const km=num($("#cKm").value), c=num($("#cCons").value), p=num($("#cPreco").value), tq=num(S.config.tanque)||50;
@@ -753,10 +765,26 @@ function calcTrecho(){
     <div class="calcLinha"><span>⛽ <b>${tanques<0.95 ? Math.round(tanques*100)+"% do tanque" : n1(tanques)+" tanque"+(tanques>=1.95?"s":"")}</b></span><span>${n1(l)} litros</span></div>
     <p class="note" style="margin:6px 0 0">${n1(km)} km · tanque de ${n1(tq)} l (cerca de ${n1(tq*c)} km por tanque)${paradas ? ` · saindo de tanque cheio, abasteça <b>${paradas} ${paradas>1?"vezes":"vez"}</b> no caminho` : ""}.${p>0?` Encher o tanque custa cerca de ${brl(tq*p)}.`:""}</p>`;
 }
-$("#cTabUF").addEventListener("toggle", () => {
-  if(!$("#cTabUF").open) return;
+$("#cRecalc").onclick = () => {
+  const c = num($("#cCons").value);
+  if(c>0 && c!==num(S.config.consumo)){ S.config.consumo = c; persist(); toast(`Pronto! Guardei que o carro faz ${n1(c)} km por litro`); } else toast("Recalculado");
+  calcTrecho();
+};
+$("#cTabUF").addEventListener("toggle", () => { if($("#cTabUF").open) tabelaUF(); });
+function tabelaUF(){
   const L_ = Object.keys(NOME_UF).map(uf=>({uf, ...precoDoEstado(uf)})).sort((a,b)=>NOME_UF[a.uf].localeCompare(NOME_UF[b.uf]));
-  $("#cTabUFlista").innerHTML = `<table class="relTab"><tbody>${L_.map(x=>`<tr><td>${esc(NOME_UF[x.uf])}</td><td class="n"><b>${brl(x.preco)}</b></td><td class="muted" style="font-size:11.5px">${esc(x.fonte)}</td></tr>`).join("")}</tbody></table>`;
+  $("#cTabUFlista").innerHTML = `<p style="margin:0 0 6px">Viu um preço diferente numa reportagem ou no posto? Toque no preço, escreva o novo e toque em <b>Recalcular</b>. Para voltar ao preço da pesquisa, apague o número.</p>
+    <table class="relTab"><tbody>${L_.map(x=>`<tr><td>${esc(NOME_UF[x.uf])}<br><span class="muted" style="font-size:11.5px">${esc(x.fonte)}</span></td><td class="n"><input class="ufPreco" data-uf="${x.uf}" type="number" step="0.01" inputmode="decimal" value="${x.preco.toFixed(2)}" aria-label="Preço em ${esc(NOME_UF[x.uf])}"></td></tr>`).join("")}</tbody></table>
+    <button class="btn primary block" type="button" id="ufRecalc" style="margin-top:8px">🔄 Recalcular com estes preços</button>`;
+}
+document.addEventListener("click", e => {
+  if(!e.target.closest("#ufRecalc")) return;
+  const m = {}; S.config.precoUFuser = {};
+  $$(".ufPreco").forEach(i=>{ const uf=i.dataset.uf, v=num(i.value), base=precoDoEstado(uf); // base = preço sem o seu
+    if(v>0 && Math.abs(v-base.preco)>0.004) m[uf]=+v.toFixed(2); });
+  S.config.precoUFuser = m; persist();
+  const pc = mediaCaminho(); if(pc) mostrarPrecoCaminho(pc);
+  calcTrecho(); tabelaUF(); toast("Recalculado com os seus preços");
 });
 $("#cBuscar").onclick = async () => {
   const de=$("#cDe").value.trim(), para=$("#cPara").value.trim();
@@ -773,8 +801,7 @@ $("#cBuscar").onclick = async () => {
     btn.textContent = "Vendo o preço da gasolina…";
     const pc = await precoNoCaminho(geo, km);
     if(pc){
-      $("#cPreco").value = pc.media.toFixed(2);
-      $("#cPrecoNota").innerHTML = `<b>Preço médio da gasolina no caminho: ${brl(pc.media)}</b><br>` + pc.lista.map(x=>`${esc(NOME_UF[x.uf]||x.uf)}: ${brl(x.preco)} <span class="muted">(${x.fonte})</span> · ${n1(Math.round(x.km))} km`).join("<br>") + `<br><span class="muted">Média ANP = postos pesquisados pelo governo (semana de 29/11 a 05/12/2026). Quando você abastece num estado, o app passa a usar o preço que você pagou lá.</span>`;
+      mostrarPrecoCaminho(pc);
       calcTrecho();
     } else $("#cPrecoNota").textContent = "Não consegui ver os estados do caminho agora. Usei o preço que está no campo.";
   } finally { btn.disabled=false; btn.textContent="📍 Calcular distância"; }
@@ -1413,7 +1440,7 @@ function renderAjustes(){ renderViagens();
 }
 $("#fCfg").addEventListener("submit", e => {
   e.preventDefault();
-  S.config = {veiculo:$("#cfgVeic").value.trim(), consumo:num($("#cfgCons").value)||12, tanque:num($("#cfgTanque").value)||50, pessoas:num($("#cfgPessoas").value)||2, comb:$("#cfgComb").value, odoIni:$("#cfgOdo").value, ini:$("#cfgIni").value, fim:$("#cfgFim").value, origem:$("#cfgOrig").value.trim(), orcamento:$("#cfgOrc").value, precoRef:$("#cfgPreco").value};
+  S.config = {...S.config, veiculo:$("#cfgVeic").value.trim(), consumo:num($("#cfgCons").value)||12, tanque:num($("#cfgTanque").value)||50, pessoas:num($("#cfgPessoas").value)||2, comb:$("#cfgComb").value, odoIni:$("#cfgOdo").value, ini:$("#cfgIni").value, fim:$("#cfgFim").value, origem:$("#cfgOrig").value.trim(), orcamento:$("#cfgOrc").value, precoRef:$("#cfgPreco").value};
   $("#cCons").value=""; save(); toast("Ajustes salvos");
 });
 function baixar(nome, conteudo, tipo){ const b=new Blob([conteudo],{type:tipo}); const a=document.createElement("a"); a.href=URL.createObjectURL(b); a.download=nome; document.body.appendChild(a); a.click(); setTimeout(()=>{URL.revokeObjectURL(a.href); a.remove();},500); }

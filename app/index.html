@@ -559,8 +559,16 @@ dialog.rel{max-width:720px;width:100%;height:100%;max-height:100%;margin:0 auto;
 /* ---------- Estado ---------- */
 const KEY = "rotaPE.v1";
 const COMBS = ["Gasolina comum","Gasolina aditivada","Etanol","Diesel S10","Diesel comum","GNV"];
-const def = () => ({ config:{veiculo:"",consumo:12,tanque:50,pessoas:2,comb:"Gasolina comum",odoIni:"",ini:"",fim:"",origem:"",orcamento:"",precoRef:""}, abast:[], hosp:[], outros:[], trajeto:[], roteiro:[], legs:[] });
+const def = () => ({ config:{veiculo:"Peugeot 2008 2023",consumo:12.5,tanque:55,pessoas:2,comb:"Gasolina comum",odoIni:"",ini:"",fim:"",origem:"",orcamento:"",precoRef:""}, abast:[], hosp:[], outros:[], trajeto:[], roteiro:[], legs:[] });
 let S = load();
+// Carro do dono: Peugeot 2008 2023 (tanque 55 l; consumo de referência na estrada com gasolina ≈ 12,5 km/l).
+// Só troca se ainda estiver com os valores de fábrica do app (12 km/l e 50 l), uma única vez.
+if(!S.config.carroAjustado){
+  if(Number(S.config.tanque)===50 || !S.config.tanque) S.config.tanque = 55;
+  if(Number(S.config.consumo)===12 || !S.config.consumo) S.config.consumo = 12.5;
+  if(!S.config.veiculo || /^Exemplo/.test(S.config.veiculo)) S.config.veiculo = "Peugeot 2008 2023";
+  S.config.carroAjustado = true; try{ localStorage.setItem(KEY, JSON.stringify(S)); }catch(e){}
+}
 function load(){ try{ const j = JSON.parse(localStorage.getItem(KEY)); if(j){ const d=def(); return {...d, ...j, config:{...d.config, ...(j.config||{})}}; } }catch(e){} return def(); }
 function persist(){ try{ localStorage.setItem(KEY, JSON.stringify(S)); }catch(e){ toast("Não consegui salvar neste aparelho"); } }
 function save(){ persist(); renderAll(); }
@@ -1409,7 +1417,7 @@ $("#btnNovaSim").onclick = () => {
   const exemplo = S.exemplo || /^Exemplo/.test(S.config.veiculo||"");
   const tem = !exemplo && (S.abast.length || S.hosp.length || S.outros.length || S.roteiro.length);
   const d = def(), c = {...S.config}; let guardada = null;
-  if(exemplo){ c.veiculo=""; S.abast=[]; }
+  if(exemplo){ c.veiculo=d.config.veiculo; c.consumo=d.config.consumo; c.tanque=d.config.tanque; S.abast=[]; }
   if(tem){
     const nome = $("#novaNome").value.trim() || nomeViagem();
     guardada = {id:uid(), nome, kmFinal:S.kmFinal||"", guardada:new Date().toISOString(), config:{...c}, abast:S.abast, hosp:S.hosp, outros:S.outros, roteiro:S.roteiro.map(({id,nome,lat,lng,noites,desc})=>({id,nome,lat,lng,noites,desc}))};

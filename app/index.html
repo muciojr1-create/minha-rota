@@ -495,7 +495,7 @@ dialog.rel{max-width:720px;width:100%;height:100%;max-height:100%;margin:0 auto;
       <div class="field"><label for="aKmP">Km desde o último abastecimento</label><input id="aKmP" type="number" step="0.1" inputmode="decimal" placeholder="ex.: 400"></div>
       <div class="field"><label for="aCidade">Cidade</label><input id="aCidade"></div>
     </div>
-    <p class="note" id="aKmInfo" style="margin:-4px 0 0">Olhe o km parcial no painel e depois <b>zere</b> o painel. No primeiro abastecimento da viagem, deixe em branco.</p>
+    <p class="note" id="aKmInfo" style="margin:-4px 0 0">Olhe o km parcial no painel e depois <b>zere</b> o painel. Saiu de casa com o tanque cheio e zerou o painel? Coloque os km desde a saída.</p>
     <details class="note"><summary>Prefiro usar o km total do painel</summary><div class="field" style="margin-top:6px"><label for="aOdo">Km total do painel (hodômetro)</label><input id="aOdo" type="number" inputmode="numeric" placeholder="opcional"></div></details>
     <label class="check"><input type="checkbox" id="aCheio" checked> Completei o tanque</label>
     <p class="note" style="margin:0">Com os km e o tanque cheio, o app calcula quantos km o carro fez por litro.</p>
@@ -914,7 +914,7 @@ $("#hNome").addEventListener("change", () => { // ao escolher hospedagem da busc
 function kmInfo(){
   const outros = S.abast.filter(a=>a.id!==editId).reduce((s,a)=>s+num(a.kmParcial),0), este = num($("#aKmP").value);
   const l = num($("#aLitros").value);
-  $("#aKmInfo").innerHTML = outros+este>0 ? `Total da viagem até aqui: <b>${n1(outros+este)} km</b>${este&&l&&$("#aCheio").checked?` · este tanque: <b>${n1(este/l)} km/l</b>`:""}. Depois de salvar, <b>zere</b> o painel.` : `Olhe o km parcial no painel e depois <b>zere</b> o painel. No primeiro abastecimento da viagem, deixe em branco.`;
+  $("#aKmInfo").innerHTML = outros+este>0 ? `Total da viagem até aqui: <b>${n1(outros+este)} km</b>${este&&l&&$("#aCheio").checked?` · este tanque: <b>${n1(este/l)} km/l</b>`:""}. Depois de salvar, <b>zere</b> o painel.` : `Olhe o km parcial no painel e depois <b>zere</b> o painel. Saiu de casa com o tanque cheio e zerou o painel? Coloque os km desde a saída.`;
 }
 ["#aKmP","#aLitros","#aTotal","#aCheio"].forEach(id=>$(id).addEventListener("input", ()=>setTimeout(kmInfo)));
 let editados = []; // os dois últimos campos que a pessoa digitou; o terceiro é calculado

@@ -184,6 +184,7 @@ header.top h1{color:color-mix(in srgb,var(--tint) 70%,var(--ink))}
 .calcBig{font-size:30px;font-weight:800;letter-spacing:-.02em;color:color-mix(in srgb,var(--sea) 80%,var(--ink))}
 .calcLinha{display:flex;justify-content:space-between;gap:10px;font-size:15px}
 .ufPreco{width:84px;text-align:right;border:1px solid var(--line);background:var(--surface2);border-radius:8px;padding:6px 8px;min-height:36px}
+.viagemCard{background:linear-gradient(135deg,color-mix(in srgb,var(--leaf) 12%,var(--surface)),var(--surface))}
 .relBtn{background:color-mix(in srgb,var(--sun) 18%,var(--surface));border-color:color-mix(in srgb,var(--sun) 50%,var(--line))}
 dialog.rel{max-width:720px;width:100%;height:100%;max-height:100%;margin:0 auto;border-radius:0;background:var(--bg)}
 .relTopo .row{flex-wrap:nowrap;gap:6px}
@@ -236,6 +237,19 @@ dialog.rel{max-width:720px;width:100%;height:100%;max-height:100%;margin:0 auto;
       <div class="row" style="flex:1 1 100%">
         <button class="btn primary" type="button" id="btnInstalar" style="flex:1">Instalar Minha Rota</button>
         <button class="btn" type="button" id="btnInstalarDepois">Agora não</button>
+      </div>
+    </div>
+    <div class="card viagemCard" id="cardComecar">
+      <div id="vNaoComecou">
+        <h2>Pronto para sair?</h2>
+        <p class="note" style="margin-top:0">Na hora de sair, com o tanque cheio, toque aqui e <b>zere o km parcial do painel</b>. O app começa a contar a viagem.</p>
+        <button class="btn primary block" type="button" id="btnComecar">🚗 Começar a viagem agora</button>
+      </div>
+      <div id="vEmAndamento" hidden>
+        <div class="spread"><h2 style="margin:0">Viagem em andamento</h2><span class="chip good" id="vDias"></span></div>
+        <p class="note" id="vDesde" style="margin:4px 0 10px"></p>
+        <button class="btn block" type="button" id="btnAnotarKm">📍 Anotar os km agora</button>
+        <p class="note" id="vUltimaMarca" style="margin:6px 0 0"></p>
       </div>
     </div>
     <div class="card">
@@ -503,6 +517,20 @@ dialog.rel{max-width:720px;width:100%;height:100%;max-height:100%;margin:0 auto;
   </form>
 </dialog>
 
+<!-- Anotar km -->
+<dialog id="dKm">
+  <form method="dialog" id="fKm">
+    <div class="spread"><h2>Anotar os km agora</h2><button class="btn sm" type="button" data-close>Fechar</button></div>
+    <p class="note" style="margin:0">Olhe o <b>km parcial</b> no painel (o que você zerou no último abastecimento ou na saída) e escreva aqui. <b>Não precisa zerar</b> o painel agora.</p>
+    <div class="grid2">
+      <div class="field"><label for="kmAgora">Km no painel agora</label><input id="kmAgora" type="number" step="0.1" inputmode="decimal" required placeholder="ex.: 250"></div>
+      <div class="field"><label for="kmCidade">Onde você está</label><input id="kmCidade" placeholder="ex.: Maracás"></div>
+    </div>
+    <p class="note" id="kmPrev" style="margin:0"></p>
+    <button class="btn primary" type="submit">Guardar</button>
+  </form>
+</dialog>
+
 <!-- Relatório da viagem -->
 <dialog id="dRel" class="rel">
   <div class="relTopo noPrint">
@@ -655,7 +683,10 @@ window.addEventListener("hashchange", () => go(location.hash.slice(1)));
 
 /* ---------- Cálculos ---------- */
 function kmGps(){ return S.rotaFeita?.km || 0; }
-function kmParciais(){ const k = S.abast.reduce((s,a)=>s+num(a.kmParcial),0) + num(S.kmFinal); return k>0 ? k : null; }
+function ultimoAbastData(){ return S.abast.reduce((m,a)=>(a.data||"")>m ? a.data : m, ""); }
+// km anotado no painel depois do último abastecimento (ainda não somado por nenhum abastecimento)
+function kmAgoraValido(){ const k = S.kmAgora; return k && !S.kmFinal && (k.data||"") > ultimoAbastData() ? num(k.km) : 0; }
+function kmParciais(){ const k = S.abast.reduce((s,a)=>s+num(a.kmParcial),0) + num(S.kmFinal) + kmAgoraValido(); return k>0 || S.inicio ? k : null; }
 // consumo de cada abastecimento feito com o km parcial (zerado no abastecimento anterior)
 function consumoParcial(){
   const f = [...S.abast].sort((a,b)=>(a.data||"").localeCompare(b.data||""));
@@ -694,7 +725,7 @@ function ultimoPreco(){ const a = [...S.abast].sort((x,y)=>(y.data||"").localeCo
 
 /* ---------- Início ---------- */
 function renderInicio(){
-  const t = totais();
+  const t = totais(); renderViagemAtual();
   const kmInt = Math.floor(t.km), dec = Math.floor((t.km - kmInt)*10);
   $("#odo").innerHTML = String(kmInt).padStart(5,"0").split("").map(d=>`<span>${d}</span>`).join("") + `<span class="dec">${dec}</span><em>km</em>`;
   $("#kmFonte").textContent = t.ko!=null ? "pelo painel do carro" : (t.kg>0 ? "pelas estradas" : "sem dados");
@@ -1312,6 +1343,38 @@ $("#btnCopiar").onclick = async () => {
   catch(e){ if(navigator.share){ try{ await navigator.share({text:txt}); }catch(_){} } else toast("Não consegui copiar"); }
 };
 
+/* ---------- Começar viagem e anotar km ---------- */
+function renderViagemAtual(){
+  const ini = S.inicio;
+  $("#vNaoComecou").hidden = !!ini; $("#vEmAndamento").hidden = !ini;
+  if(!ini) return;
+  const dias = Math.max(1, noites(ini.data.slice(0,10), localDT().slice(0,10))+1);
+  $("#vDias").textContent = `${dias}º dia`;
+  $("#vDesde").innerHTML = `Saiu de <b>${esc(ini.cidade||"casa")}</b> em ${fmtData(ini.data)}${ini.cheio?" com o tanque cheio":""}. Total até agora: <b>${n1(totais().km)} km</b>.`;
+  const k = S.kmAgora;
+  $("#vUltimaMarca").textContent = k && kmAgoraValido() ? `Última anotação: ${n1(k.km)} km no painel${k.cidade?" em "+k.cidade:""} (${fmtData(k.data)}).` : "Anote os km quando parar numa cidade, mesmo sem abastecer.";
+}
+$("#btnComecar").onclick = async () => {
+  const agora = localDT();
+  S.inicio = {data:agora, cheio:true, cidade: S.config.origem || S.roteiro[0]?.nome || ""};
+  if(!S.config.ini) S.config.ini = agora.slice(0,10);
+  save(); renderViagemAtual(); toast("Boa viagem! Agora zere o km parcial do painel.");
+  try{ const h = await localizar(true); if(h?.cidade){ S.inicio = {...S.inicio, cidade:S.inicio.cidade||h.cidade, lat:h.lat, lng:h.lng}; if(!S.config.origem) S.config.origem = h.cidade; save(); renderViagemAtual(); } }catch(e){}
+};
+$("#btnAnotarKm").onclick = () => {
+  $("#kmAgora").value = ""; $("#kmCidade").value = here?.cidade || ""; kmPrev(); $("#dKm").showModal();
+  localizar(true).then(h=>{ if(h?.cidade && !$("#kmCidade").value) $("#kmCidade").value = h.cidade; }).catch(()=>{});
+};
+function kmPrev(){ const antes = S.abast.reduce((s,a)=>s+num(a.kmParcial),0), v = num($("#kmAgora").value);
+  $("#kmPrev").innerHTML = v>0 ? `Total da viagem até aqui: <b>${n1(antes+v)} km</b>` : (antes ? `Já somados nos abastecimentos: ${n1(antes)} km` : ""); }
+$("#kmAgora").addEventListener("input", kmPrev);
+$("#fKm").addEventListener("submit", () => {
+  const v = num($("#kmAgora").value); if(!(v>0)) return;
+  S.kmAgora = {km:v, cidade:$("#kmCidade").value.trim(), data:localDT(), lat:here?.lat??null, lng:here?.lng??null};
+  S.marcas = [...(S.marcas||[]), S.kmAgora];
+  save(); renderViagemAtual(); toast(`Anotado! ${n1(totais().km)} km de viagem até aqui`);
+});
+
 /* ---------- Relatório da viagem ---------- */
 function nomeViagem(){
   if(S.nome) return S.nome;
@@ -1395,7 +1458,7 @@ document.addEventListener("click", e => {
   const v = e.target.closest("[data-viagem]"); if(v){ const [acao,id]=v.dataset.viagem.split(":"); const vg=(S.viagens||[]).find(x=>x.id===id); if(!vg) return;
     if(acao==="ver") abrirRelatorio(vg);
     if(acao==="tira" && vg.exemplo){ if(v.dataset.ok){ S.viagens=S.viagens.filter(x=>x.id!==id); save(); renderViagens(); toast("Exemplo tirado"); } else { v.dataset.ok="1"; v.textContent="Toque de novo"; } } }
-  if(e.target.closest("[data-nova-viagem]")){ if($("#dRel").open) $("#dRel").close(); go("ajustes"); $("#confirmNova").hidden=false; comDados(null,()=>{ $("#novaNome").value = nomeViagem()==="Minha viagem" ? "" : nomeViagem(); }); setTimeout(()=>$("#cardViagens").scrollIntoView({behavior:"smooth"}),100); }
+  if(e.target.closest("[data-nova-viagem]")){ if($("#dRel").open) $("#dRel").close(); go("ajustes"); if(kmAgoraValido() && !$("#novaKmF").value) $("#novaKmF").value = S.kmAgora.km; $("#confirmNova").hidden=false; comDados(null,()=>{ $("#novaNome").value = nomeViagem()==="Minha viagem" ? "" : nomeViagem(); }); setTimeout(()=>$("#cardViagens").scrollIntoView({behavior:"smooth"}),100); }
 });
 function renderViagens(){
   const L_ = (S.viagens||[]).map(v=>({...v, exemplo: v.exemplo || /^Exemplo/.test(v.config?.veiculo||"")}));
@@ -1413,14 +1476,14 @@ function renderViagens(){
 }
 $("#btnNovaNao").onclick = () => { $("#confirmNova").hidden = true; };
 $("#btnNovaSim").onclick = () => {
-  const kf = num($("#novaKmF").value); if(kf>0) S.kmFinal = kf; $("#novaKmF").value = "";
+  const kf = num($("#novaKmF").value); if(kf>0){ S.kmFinal = kf; S.kmAgora = null; } $("#novaKmF").value = "";
   const exemplo = S.exemplo || /^Exemplo/.test(S.config.veiculo||"");
   const tem = !exemplo && (S.abast.length || S.hosp.length || S.outros.length || S.roteiro.length);
   const d = def(), c = {...S.config}; let guardada = null;
   if(exemplo){ c.veiculo=d.config.veiculo; c.consumo=d.config.consumo; c.tanque=d.config.tanque; S.abast=[]; }
   if(tem){
     const nome = $("#novaNome").value.trim() || nomeViagem();
-    guardada = {id:uid(), nome, kmFinal:S.kmFinal||"", guardada:new Date().toISOString(), config:{...c}, abast:S.abast, hosp:S.hosp, outros:S.outros, roteiro:S.roteiro.map(({id,nome,lat,lng,noites,desc})=>({id,nome,lat,lng,noites,desc}))};
+    guardada = {id:uid(), nome, kmFinal:S.kmFinal||"", kmAgora:S.kmAgora||null, inicio:S.inicio||null, marcas:S.marcas||[], guardada:new Date().toISOString(), config:{...c}, abast:S.abast, hosp:S.hosp, outros:S.outros, roteiro:S.roteiro.map(({id,nome,lat,lng,noites,desc})=>({id,nome,lat,lng,noites,desc}))};
     S.viagens = [...(S.viagens||[]), guardada];
   }
   const odos = S.abast.map(a=>num(a.odo)).filter(x=>x>0);
